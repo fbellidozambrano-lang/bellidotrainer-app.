@@ -274,7 +274,9 @@ begin
                'dias', case when libre then p.dias else coalesce((
                   select jsonb_agg(jsonb_build_object('id', d ->> 'id', 'nombre', d ->> 'nombre',
                            -- solo los grupos musculares (para armar la rutina en casa), nunca los ejercicios
-                           'grupos', coalesce((select jsonb_agg(e ->> 'grupo') from jsonb_array_elements(coalesce(d -> 'ejercicios', '[]'::jsonb)) e), '[]'::jsonb)))
+                           'grupos', coalesce((select jsonb_agg(e ->> 'grupo') from jsonb_array_elements(coalesce(d -> 'ejercicios', '[]'::jsonb)) e), '[]'::jsonb),
+                           -- la rutina en casa que armó el coach (no necesita código)
+                           'casa', d -> 'casa'))
                   from jsonb_array_elements(p.dias) d), '[]'::jsonb) end)
                order by p.orden, p.creado)
       from public.programas p where p.asesorado_id = a.id and p.visible), '[]'::jsonb),
@@ -1219,7 +1221,8 @@ begin
   if p_token is null or length(p_token) < 16 then raise exception 'enlace no valido'; end if;
   select * into a from public.asesorados where token = p_token and not archivado;
   if not found then raise exception 'enlace no valido'; end if;
-  if f is null or f > current_date + 1 or f < current_date - 60 then raise exception 'fecha no valida'; end if;
+  -- se puede planificar hasta 30 días adelante (31 por la diferencia horaria con el servidor)
+  if f is null or f > current_date + 31 or f < current_date - 60 then raise exception 'fecha no valida'; end if;
   if jsonb_typeof(coalesce(p_registro->'nutrientes', '{}'::jsonb)) <> 'object' then raise exception 'nutrientes no validos'; end if;
   if exists (select 1 from jsonb_each(coalesce(p_registro->'nutrientes', '{}'::jsonb)) e where jsonb_typeof(e.value) <> 'number' or (e.value::text)::double precision < 0) then raise exception 'nutrientes no validos'; end if;
   if (select count(*) from jsonb_object_keys(coalesce(p_registro->'nutrientes', '{}'::jsonb))) > 120 then raise exception 'demasiados nutrientes'; end if;

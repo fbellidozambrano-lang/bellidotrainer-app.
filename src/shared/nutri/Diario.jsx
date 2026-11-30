@@ -12,6 +12,8 @@ import { Anillo, BarraMeta, NOMBRE_FUENTE, nombresComidas, nombresDatos, n0, n1,
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 export const moverDia = (f, n) => { const d = aFecha(f); d.setDate(d.getDate() + n); return fechaLocal(d); };
+// se puede planificar hasta 30 días hacia adelante (el servidor acepta hasta 31 por la diferencia horaria)
+export const DIAS_PLAN = 30;
 const nombreDia = (f) => { const d = diasEntre(f, hoy()); return d === 0 ? 'Hoy' : d === 1 ? 'Ayer' : d === -1 ? 'Mañana' : `${DIAS[aFecha(f).getDay()][0].toUpperCase()}${DIAS[aFecha(f).getDay()].slice(1)}`; };
 
 // registro a partir de una o varias partes {alimento_id, nombre, gramos}
@@ -55,26 +57,28 @@ function GuardarComo({ tipo, items, nombreIni, onGuardar, onCerrar }) {
 }
 
 // una tarjeta para repetir: guardado o un día anterior
-function Repetible({ titulo, sub, items, onUsar, onBorrar }) {
+function Repetible({ titulo, sub, items, onUsar, onBorrar, onEditar }) {
   return (
     <div className="rep">
       <button className="rep-t" onClick={onUsar}>
-        <strong>{titulo}</strong><span>{sub ? `${sub} · ` : ''}{resumenItems(items)}</span><small>{nombresItems(items)}</small>
+        <strong>{titulo}</strong><span>{sub ? `${sub} · ` : ''}{items.length} {items.length === 1 ? 'alimento' : 'alimentos'} · {resumenItems(items)}</span><small>{nombresItems(items)}</small>
       </button>
+      {onEditar && <button className="ico-b" onClick={onEditar} aria-label={`Editar ${titulo}`}><Ico n="lapiz" s={16} /></button>}
       {onBorrar ? <button className="ico-b" onClick={onBorrar} aria-label={`Borrar ${titulo}`}><Ico n="basura" s={16} /></button> : <Ico n="duplicar" s={18} className="chev" />}
     </div>
   );
 }
 
 // "Guardadas" dentro de Agregar: comidas guardadas y esta misma comida en días anteriores
-function AgregarGuardada({ idx, fecha, datos, onUsar, onBorrarGuardado }) {
+function AgregarGuardada({ idx, fecha, datos, onUsar, onBorrarGuardado, onCrear, onEditar }) {
   const guardadas = (datos.guardados || []).filter((g) => g.tipo === 'comida');
   const dias = [...new Set((datos.registros || []).filter((r) => r.fecha < fecha && esComida(r) && Number(r.comida) === idx).map((r) => r.fecha))].sort().reverse().slice(0, 6);
-  if (!guardadas.length && !dias.length) return <div className="vacio"><b>Nada guardado todavía</b>Cuando armes una comida que repites, toca <b>Guardar</b> debajo de ella y aparece aquí. También salen las de días anteriores.</div>;
   return (
     <div>
-      {guardadas.length > 0 && <><p className="etq nres-sec" style={{ marginTop: 0 }}>Tus comidas guardadas</p>
-        {guardadas.map((g) => <Repetible key={g.id} titulo={g.nombre} items={g.items} onUsar={() => onUsar(g.items, g.nombre)} onBorrar={() => onBorrarGuardado(g)} />)}</>}
+      {onCrear && <button className="btn full mis-crear" onClick={onCrear}><Ico n="mas" s={18} />Crear una comida completa</button>}
+      {!guardadas.length && !dias.length && <div className="vacio"><b>Nada guardado todavía</b>Crea una comida completa (por ejemplo tu desayuno de siempre, con todos sus alimentos) o toca <b>Guardar comida</b> debajo de una que ya anotaste. Con un toque la agregas entera.</div>}
+      {guardadas.length > 0 && <><p className="etq nres-sec" style={{ marginTop: onCrear ? 14 : 0 }}>Mis comidas · toca para agregarla entera</p>
+        {guardadas.map((g) => <Repetible key={g.id} titulo={g.nombre} items={g.items} onUsar={() => onUsar(g.items, g.nombre)} onEditar={onEditar ? () => onEditar(g) : null} onBorrar={() => onBorrarGuardado(g)} />)}</>}
       {dias.length > 0 && <><p className="etq nres-sec">Esta comida otros días</p>
         {dias.map((f) => { const items = datos.registros.filter((r) => r.fecha === f && esComida(r) && Number(r.comida) === idx).map(aItem);
           return <Repetible key={f} titulo={nombreDia(f)} sub={fCorta(f)} items={items} onUsar={() => onUsar(items, `${nombreDia(f).toLowerCase()}`)} />; })}</>}
@@ -191,6 +195,68 @@ export function PanelComida({ comida, rs, mc, totDia, metaDia, onAjustar, onQuit
   );
 }
 
+// ---------- comidas completas guardadas (Mis comidas): crearlas o cambiarlas sin anotarlas antes ----------
+// Una comida completa = varios alimentos con sus cantidades (p. ej. "Desayuno de siempre": arepa, huevos, queso y café).
+// Se agrega entera a cualquier comida y día con un toque.
+export function EditorComida({ inicial, nutri, token, onGuardar, onCerrar }) {
+  const avisar = useAviso();
+  const nueva = !inicial?.id;
+  const [nombre, setNombre] = useState(() => (nueva ? '' : inicial.nombre || ''));
+  const [items, setItems] = useState(() => (inicial?.items || []).map((x) => ({ ...x, id: uuid() })));
+  const [buscar, setBuscar] = useState(nueva && !(inicial?.items || []).length);
+  const [ocupado, setOcupado] = useState(false);
+  const [txt, setTxt] = useState({}); // lo que se está escribiendo en cada cantidad
+  const tot = sumar(items).nutrientes;
+  const ponerGramos = (it, g) => { setTxt((t) => ({ ...t, [it.id]: undefined })); if (g > 0 && Number(it.gramos) > 0) setItems((xs) => xs.map((x) => (x.id === it.id ? escalarRegistro(x, g / Number(x.gramos)) : x))); };
+  const paso = (g) => (g >= 200 ? 25 : g >= 50 ? 10 : 5);
+  const quitar = (it) => setItems((xs) => xs.filter((x) => x.id !== it.id));
+  const listo = nombre.trim() && items.length > 0 && items.length <= 60;
+  if (buscar) return <Buscador nutri={nutri} token={token} titulo={`Agregar a ${nombre.trim() || 'tu comida'}`} onCerrar={() => setBuscar(false)}
+    pie={<PanelComida comida={nombre.trim() || 'Tu comida'} rs={items} onQuitar={async (r) => quitar(r)} />}
+    onElegir={async (f, g) => {
+      const r = registroDe({ fecha: hoy(), comida: inicial?.comida ?? 0, tipo: 'alimento', nombre: f.nombre, partes: [{ alimento_id: f.id, nombre: f.nombre, gramos: g }], fichas: { [f.id]: f } });
+      setItems((xs) => [...xs, { ...aItem(r), id: uuid() }]); avisar(`${f.nombre} (${n0(g)} g) en ${nombre.trim() || 'tu comida'}`);
+    }} />;
+  return (
+    <Hoja titulo={nueva ? 'Crear comida completa' : 'Editar comida'} onCerrar={onCerrar}
+      acciones={<><button className="btn" onClick={onCerrar}>Cancelar</button>
+        <button className="btn oro" disabled={!listo || ocupado} onClick={async () => { setOcupado(true); try { await onGuardar({ id: inicial?.id || uuid(), tipo: 'comida', comida: inicial?.comida ?? null, nombre: nombre.trim().slice(0, 80), items: items.map((x) => { const y = { ...x }; delete y.id; return y; }) }); } catch (e) { avisar(e.message, 'error'); setOcupado(false); } }}>{ocupado ? 'Guardando…' : 'Guardar comida'}</button></>}>
+      <p className="muted" style={{ marginTop: -6, marginBottom: 12 }}>Arma una comida con todos sus alimentos y cantidades. Queda en <b>Mis comidas</b> y la agregas entera, a cualquier comida y día, con un toque.</p>
+      <label className="campo"><span>Nombre</span><input className="in" maxLength={80} value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej.: Desayuno de siempre" aria-label="Nombre de la comida" /></label>
+      <p className="etq" style={{ margin: '14px 0 6px' }}>Alimentos{items.length ? ` · ${items.length}` : ''}</p>
+      {items.length === 0 && <p className="ayuda" style={{ margin: '4px 0 8px' }}>Todavía no tiene alimentos.</p>}
+      {items.map((it) => { const g = Number(it.gramos) || 0; const editable = it.tipo !== 'receta' && g > 0;
+        return <div key={it.id} className="ec-i">
+          <div className="ec-t"><strong>{it.nombre}</strong><span>{n0(it.nutrientes?.kcal)} kcal · P {n1(it.nutrientes?.proteina)} · C {n1(it.nutrientes?.carbohidratos)} · G {n1(it.nutrientes?.grasa)}</span></div>
+          {editable ? <div className="ec-g">
+            <button className="ico-b" onClick={() => ponerGramos(it, Math.max(1, g - paso(g)))} aria-label={`Menos ${it.nombre}`}><Ico n="menos" s={16} /></button>
+            <label><input className="in num" inputMode="decimal" value={txt[it.id] ?? String(Math.round(g * 10) / 10).replace('.', ',')} onFocus={(e) => e.target.select()}
+              onChange={(e) => setTxt((t) => ({ ...t, [it.id]: e.target.value }))} onBlur={(e) => ponerGramos(it, numT(e.target.value))} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} aria-label={`Gramos de ${it.nombre}`} /><span>g</span></label>
+            <button className="ico-b" onClick={() => ponerGramos(it, g + paso(g))} aria-label={`Más ${it.nombre}`}><Ico n="mas" s={16} /></button>
+          </div> : <span className="ec-q">{cantidadTexto(it)}</span>}
+          <button className="ico-b" onClick={() => quitar(it)} aria-label={`Quitar ${it.nombre}`}><Ico n="cerrar" s={16} /></button>
+        </div>; })}
+      <button className="btn full" style={{ marginTop: 10 }} onClick={() => setBuscar(true)}><Ico n="mas" s={18} />Agregar alimento</button>
+      {items.length > 0 && <div className="ficha-tot" style={{ marginTop: 14 }}>
+        <div><b className="num">{n0(tot.kcal)}</b><span>kcal</span></div><div><b className="num">{n1(tot.proteina)}</b><span>proteína</span></div>
+        <div><b className="num">{n1(tot.carbohidratos)}</b><span>carbos</span></div><div><b className="num">{n1(tot.grasa)}</b><span>grasa</span></div></div>}
+    </Hoja>
+  );
+}
+
+// "Mis comidas" desde la pantalla de alimentación: ver, crear, editar y borrar las comidas completas guardadas
+function MisComidas({ datos, onCrear, onEditar, onBorrar, onCerrar }) {
+  const gs = (datos.guardados || []).filter((g) => g.tipo === 'comida');
+  return (
+    <Hoja titulo="Mis comidas" onCerrar={onCerrar}>
+      <p className="muted" style={{ marginTop: -6, marginBottom: 12 }}>Comidas completas, con todos sus alimentos. Para agregarlas, toca <b>Agregar</b> en la comida del día y ve a <b>Mis comidas</b>.</p>
+      <button className="btn oro full mis-crear" onClick={onCrear}><Ico n="mas" s={18} />Crear una comida completa</button>
+      {gs.length === 0 ? <div className="vacio"><b>Todavía no tienes comidas guardadas</b>Créala aquí o toca <b>Guardar comida</b> debajo de una que ya anotaste.</div>
+        : <div style={{ marginTop: 12 }}>{gs.map((g) => <Repetible key={g.id} titulo={g.nombre} items={g.items} onUsar={() => onEditar(g)} onEditar={() => onEditar(g)} onBorrar={() => onBorrar(g)} />)}</div>}
+    </Hoja>
+  );
+}
+
 function AgregarPlan({ comida, plan, semana1Ini, onAgregar }) {
   const [mitad, setMitad] = useState(false); const [s1, setS1] = useState(semana1Ini); const k = mitad ? 0.5 : 1;
   const partes = (its) => (its || []).map((it) => ({ alimento_id: it.alimento_id, nombre: it.alimento_nombre || it.nombre, gramos: it.gramos != null ? it.gramos * k : null, plan: it.nombre }));
@@ -242,8 +308,11 @@ function AgregarReceta({ recetas, fichas, onAgregar }) {
   );
 }
 
-export function Agregar({ comida, idx, fecha, datos, nutri, token, metaComida, metaDia, onGuardar, onBorrar, onGuardarVarios, onBorrarGuardado, onCerrar }) {
+export function Agregar({ comida, idx, fecha, datos, nutri, token, metaComida, metaDia, onGuardar, onBorrar, onGuardarVarios, onGuardarGuardado, onBorrarGuardado, onCerrar }) {
   const avisar = useAviso();
+  const [editarComida, setEditarComida] = useState(null); // null · {} nueva · guardado
+  const editorComida = editarComida && <EditorComida inicial={editarComida} nutri={nutri} token={token} onCerrar={() => setEditarComida(null)}
+    onGuardar={async (g) => { await onGuardarGuardado(g); setEditarComida(null); avisar(`${g.nombre} guardada en Mis comidas`); }} />;
   const [ajustar, setAjustar] = useState(null);
   const rs = (datos.registros || []).filter((r) => r.fecha === fecha && esComida(r) && Number(r.comida) === idx);
   const totDia = useMemo(() => totalesDia((datos.registros || []).filter((r) => r.fecha === fecha && r.tipo !== 'dia')).nutrientes, [datos.registros, fecha]);
@@ -263,10 +332,11 @@ export function Agregar({ comida, idx, fecha, datos, nutri, token, metaComida, m
       <div className="seg" style={{ marginBottom: 12 }}>
         {datos.plan && <button className={tab === 'plan' ? 'on' : ''} onClick={() => setTab('plan')}>Mi plan</button>}
         <button className={tab === 'recetas' ? 'on' : ''} onClick={() => setTab('recetas')}>Recetas</button>
-        {onGuardarVarios && <button className={tab === 'guardadas' ? 'on' : ''} onClick={() => setTab('guardadas')}>Guardadas</button>}
+        {onGuardarVarios && <button className={tab === 'guardadas' ? 'on' : ''} onClick={() => setTab('guardadas')}>Mis comidas</button>}
         <button onClick={() => setTab('buscar')}>Buscar</button>
       </div>
       {tab === 'guardadas' && <AgregarGuardada idx={idx} fecha={fecha} datos={datos} onBorrarGuardado={onBorrarGuardado}
+        onCrear={onGuardarGuardado ? () => setEditarComida({ comida: idx, nombre: comida }) : null} onEditar={onGuardarGuardado ? setEditarComida : null}
         onUsar={async (items, nombre) => { await onGuardarVarios(replicar(items, fecha, idx)); avisar(`${nombre} agregada a ${comida}`); onCerrar(); }} />}
       {tab === 'plan' && <AgregarPlan comida={pc} plan={datos.plan} semana1Ini={semana1} onAgregar={({ tipo, nombre, partes, extra, fija, factor = 1 }) => guardar(fija ? registroFijo({ fecha, comida: idx, nombre, opcion: fija, factor }) : registroDe({ fecha, comida: idx, tipo, nombre, partes, fichas: datos.fichas, extra }))} />}
       {tab === 'recetas' && <AgregarReceta recetas={datos.recetas || []} fichas={datos.fichas} onAgregar={({ receta: r, calc, porciones }) => {
@@ -276,7 +346,7 @@ export function Agregar({ comida, idx, fecha, datos, nutri, token, metaComida, m
       }} />}
       {panel}
     </Hoja>
-    {editor}</>
+    {editor}{editorComida}</>
   );
 }
 
@@ -297,6 +367,8 @@ export default function Diario({ datos, fecha, setFecha, nutri, token, soloLectu
   const avisar = useAviso();
   const [agregar, setAgregar] = useState(null); const [ver, setVer] = useState(null); const [sal, setSal] = useState(false); const [salG, setSalG] = useState('1');
   const [guardarComo, setGuardarComo] = useState(null); const [repetir, setRepetir] = useState(false); const [borrarG, setBorrarG] = useState(null);
+  const [misComidas, setMisComidas] = useState(false); const [editarComida, setEditarComida] = useState(null);
+  const adelante = diasEntre(hoy(), fecha); // > 0: un día que todavía no llega (se está planificando)
   const puedeGuardar = !soloLectura && !!onGuardarGuardado;
   const [elegirTipo, setElegirTipo] = useState(false);
   const regs = useMemo(() => (datos.registros || []).filter((r) => r.fecha === fecha), [datos.registros, fecha]);
@@ -322,8 +394,12 @@ export default function Diario({ datos, fecha, setFecha, nutri, token, soloLectu
       <div className="dia-nav">
         <button className="ico-b" onClick={() => setFecha(moverDia(fecha, -1))} aria-label="Día anterior"><Ico n="atras" /></button>
         <div><b>{nombreDia(fecha)}</b><span>{fCorta(fecha)}</span></div>
-        <button className="ico-b" onClick={() => setFecha(moverDia(fecha, 1))} disabled={diasEntre(fecha, hoy()) <= 0} aria-label="Día siguiente"><Ico n="chev" /></button>
+        <button className="ico-b" onClick={() => setFecha(moverDia(fecha, 1))} disabled={adelante >= DIAS_PLAN} aria-label="Día siguiente"><Ico n="chev" /></button>
       </div>
+      {adelante !== 0 && <div className="dia-plan">
+        {adelante > 0 && <span className="pill oro">Planificando · {adelante === 1 ? 'mañana' : `en ${adelante} días`}</span>}
+        <button className="btn chico fant" onClick={() => setFecha(hoy())}>Volver a hoy</button></div>}
+      {adelante > 0 && !soloLectura && <p className="ayuda" style={{ textAlign: 'center', marginTop: 0 }}>Anota desde ya lo que vas a comer ese día: cuando llegue, ya está listo. Puedes cambiarlo o quitarlo cuando quieras.</p>}
       {semana1 && <p className="pill oro" style={{ margin: '0 auto 10px', display: 'table' }}>Semana 1 · {n0(semana1.kcal)} kcal</p>}
       {obj.tipos.length > 0 && <button className={`tipo-dia ${obj.tipo ? 'on' : ''}`} disabled={soloLectura} onClick={() => setElegirTipo(true)}>
         <span>{obj.tipo ? obj.tipo.nombre : 'Objetivos de siempre'}{obj.elegido ? ' · elegido' : ''}</span><b className="num">{n0(obj.kcal)} kcal</b>{!soloLectura && <Ico n="abajo" s={16} />}</button>}
@@ -363,20 +439,23 @@ export default function Diario({ datos, fecha, setFecha, nutri, token, soloLectu
               {!soloLectura && <button className="ico-b" onClick={() => setVer(r.id)} aria-label={`Ajustar porción de ${r.nombre}`}><Ico n="lapiz" s={16} /></button>}
               {!soloLectura && <button className="ico-b" onClick={() => onBorrar(r.id)} aria-label={`Quitar ${r.nombre}`}><Ico n="cerrar" s={16} /></button>}</div>)}
             {!soloLectura && <div className="comida-acc"><button className="btn chico comida-add" onClick={() => setAgregar({ c, i })}><Ico n="mas" s={16} />Agregar</button>
-              {puedeGuardar && rs.length > 0 && <button className="btn chico fant" onClick={() => setGuardarComo({ tipo: 'comida', comida: i, items: rs.map(aItem), nombre: `${c}: ${nombresItems(rs, 2)}`.slice(0, 80) })}><Ico n="bajar" s={16} />Guardar</button>}</div>}
+              {puedeGuardar && rs.length > 0 && <button className="btn chico comida-guardar" onClick={() => setGuardarComo({ tipo: 'comida', comida: i, items: rs.map(aItem), nombre: `${c}: ${nombresItems(rs, 2)}`.slice(0, 80) })}><Ico n="bajar" s={16} />Guardar comida</button>}</div>}
           </section>);
       })}
       {puedeGuardar && <section className="dia-g">
-        <div><b>Repetir o guardar el día</b><span>Para no anotar todo otra vez cuando comes igual.</span></div>
-        <div className="fila-btn"><button className="btn chico" onClick={() => setRepetir(true)}><Ico n="duplicar" s={16} />Repetir un día</button>
+        <div><b>Repetir o guardar</b><span>Para no anotar todo otra vez cuando comes igual: comidas completas o el día entero.</span></div>
+        <div className="fila-btn"><button className="btn chico" onClick={() => setMisComidas(true)}><Ico n="comida" s={16} />Mis comidas{(datos.guardados || []).filter((g) => g.tipo === 'comida').length ? ` · ${(datos.guardados || []).filter((g) => g.tipo === 'comida').length}` : ''}</button><button className="btn chico" onClick={() => setRepetir(true)}><Ico n="duplicar" s={16} />Repetir un día</button>
           <button className="btn chico" disabled={!regs.some(esComida)} onClick={() => setGuardarComo({ tipo: 'dia', comida: null, items: regs.filter(esComida).map(aItem), nombre: `Día ${fCorta(fecha)}` })}><Ico n="bajar" s={16} />Guardar este día</button></div>
       </section>}
             {pendientes > 0 && <p className="aviso"><Ico n="nube" s={20} /><span>{pendientes} {pendientes === 1 ? 'registro' : 'registros'} esperando señal. <b>Se envían solos.</b></span></p>}
       {agregar && <Agregar comida={agregar.c} idx={agregar.i} fecha={fecha} datos={datos} nutri={nutri} token={token} onCerrar={() => setAgregar(null)} onGuardar={async (r) => { await onGuardar(r); }} onBorrar={onBorrar}
         metaComida={Array.isArray(obj.comidas) ? obj.comidas[agregar.i] : null} metaDia={obj}
-        onGuardarVarios={puedeGuardar ? onGuardarVarios : null} onBorrarGuardado={setBorrarG} />}
+        onGuardarVarios={puedeGuardar ? onGuardarVarios : null} onGuardarGuardado={puedeGuardar ? onGuardarGuardado : null} onBorrarGuardado={setBorrarG} />}
+      {misComidas && <MisComidas datos={datos} onCerrar={() => setMisComidas(false)} onCrear={() => setEditarComida({})} onEditar={setEditarComida} onBorrar={setBorrarG} />}
+      {editarComida && <EditorComida inicial={editarComida} nutri={nutri} token={token} onCerrar={() => setEditarComida(null)}
+        onGuardar={async (g) => { await onGuardarGuardado(g); setEditarComida(null); avisar(`${g.nombre} guardada en Mis comidas`); }} />}
       {guardarComo && <GuardarComo tipo={guardarComo.tipo} items={guardarComo.items} nombreIni={guardarComo.nombre} onCerrar={() => setGuardarComo(null)}
-        onGuardar={async (nombre) => { await onGuardarGuardado({ id: uuid(), tipo: guardarComo.tipo, comida: guardarComo.comida, nombre, items: guardarComo.items }); avisar(guardarComo.tipo === 'dia' ? 'Día guardado: lo encuentras en "Repetir un día"' : 'Comida guardada: la encuentras en Agregar → Guardadas'); }} />}
+        onGuardar={async (nombre) => { await onGuardarGuardado({ id: uuid(), tipo: guardarComo.tipo, comida: guardarComo.comida, nombre, items: guardarComo.items }); avisar(guardarComo.tipo === 'dia' ? 'Día guardado: lo encuentras en "Repetir un día"' : 'Comida guardada: la encuentras en Mis comidas'); }} />}
       {repetir && <RepetirDia fecha={fecha} datos={datos} nComidas={comidas.length} onCerrar={() => setRepetir(false)} onBorrarGuardado={setBorrarG}
         onUsar={async (items, nombre) => { await onGuardarVarios(replicar(items, fecha, null, comidas.length)); setRepetir(false); avisar(`${items.length} ${items.length === 1 ? 'alimento agregado' : 'alimentos agregados'} (${nombre})`); }} />}
       {elegirTipo && <Hoja titulo={`¿Qué día es ${nombreDia(fecha).toLowerCase()}?`} onCerrar={() => setElegirTipo(false)}>

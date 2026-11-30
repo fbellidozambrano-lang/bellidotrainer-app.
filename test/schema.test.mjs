@@ -48,6 +48,19 @@ await t('sin código: ve nombres de programas y días, nunca los ejercicios', as
   assert.equal(d.programas[0].dias[0].ejercicios, undefined);
   assert.ok(!JSON.stringify(d).includes('Sentadilla')); assert.equal(d.asesorado.token, undefined);
 });
+await t('sin código: sí le llega la rutina en casa que armó el coach, y la del gym sigue oculta', async () => {
+  const p0 = (await como(db, A, (tx) => tx.query(`select id, dias from programas where asesorado_id=$1 order by orden limit 1`, [ana.id]))).rows[0];
+  const dias = p0.dias.map((d, i) => (i === 0 ? { ...d, casa: [{ id: 'c1', ejercicio: 'Zancadas con mochila', grupo: 'Cuádriceps', series: 4 }] } : d));
+  await como(db, A, (tx) => tx.query(`update programas set dias=$2 where id=$1`, [p0.id, JSON.stringify(dias)]));
+  const d = await cargar(); assert.equal(d.programas[0].dias[0].casa[0].ejercicio, 'Zancadas con mochila');
+  assert.equal(d.programas[0].dias[0].ejercicios, undefined); assert.ok(!JSON.stringify(d).includes('Sentadilla'));
+});
+await t('alimentación: se puede anotar hasta 30 días adelante, no más', async () => {
+  const reg = (dias) => ({ id: crypto.randomUUID(), fecha: new Date(Date.now() + dias * 864e5).toISOString().slice(0, 10), comida: 1, tipo: 'alimento', nombre: 'Avena', gramos: 50, nutrientes: { kcal: 190 } });
+  const g = (r) => como(db, null, (tx) => tx.query(`select atleta_nutri_guardar($1,$2) as r`, [token, JSON.stringify(r)]));
+  assert.equal((await g(reg(1))).rows[0].r.ok, true); assert.equal((await g(reg(30))).rows[0].r.ok, true);
+  await falla(g(reg(40)));
+});
 await t('sin código llegan los grupos musculares de cada día (para la rutina en casa)', async () => {
   const d = await cargar(); assert.equal(d.programas[0].dias[0].grupos.length, 1); assert.equal(d.programas[0].dias[0].ejercicios, undefined);
 });

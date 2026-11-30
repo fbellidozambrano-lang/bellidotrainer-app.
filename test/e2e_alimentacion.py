@@ -226,7 +226,7 @@ with sync_playwright() as pw:
     assert p.locator('.reg').count() == 5, p.locator('.reg').count()
     # y la comida guardada en la cena
     p.locator('.comida-n').nth(3).get_by_role('button', name='Agregar').click(); p.wait_for_timeout(300)
-    p.locator('.hoja .seg button', has_text='Guardadas').click(); p.wait_for_timeout(300)
+    p.locator('.hoja .seg button', has_text='Mis comidas').click(); p.wait_for_timeout(300)
     t = p.locator('.hoja').inner_text(); assert 'Desayuno de semana' in t and 'Esta comida otros días' not in t, t
     shot(p, '18_guardadas')
     p.locator('.rep-t', has_text='Desayuno de semana').click(); p.wait_for_timeout(1000)
@@ -236,6 +236,42 @@ with sync_playwright() as pw:
     assert len(rs) == 8 and all(x['detalle'].get('repetido') for x in rs), len(rs)
     shot(p, '19_ayer_repetido', True)
     p.get_by_role('button', name='Día siguiente').click(); p.wait_for_timeout(400)
+
+    # ---------- planificar mañana con una comida completa creada desde cero ----------
+    assert p.locator('.dia-plan').count() == 0, 'hoy no muestra el aviso de planificación'
+    p.get_by_role('button', name='Día siguiente').click(); p.wait_for_timeout(600)
+    assert 'Planificando · mañana' in p.locator('.dia-plan').inner_text() and p.locator('.reg').count() == 0
+    p.get_by_role('button', name=re.compile('^Mis comidas')).click(); p.wait_for_timeout(300)
+    assert 'Desayuno de semana' in p.locator('.hoja').last.inner_text()
+    p.get_by_role('button', name='Crear una comida completa').click(); p.wait_for_timeout(400)
+    for q, g in [('cambur', '120'), ('caraota negra hervida sin sal', '150')]:
+        p.get_by_label('Buscar alimento').fill(q); p.wait_for_timeout(1200)
+        p.locator('.nres-i').first.click(); p.locator('.rapido .btn.oro', has_text=re.compile(r'\d+ g$')).wait_for()
+        p.get_by_label('Gramos', exact=True).fill(g); p.wait_for_timeout(150); p.locator('.rapido .btn.oro').click(); p.wait_for_timeout(500)
+    assert '2 alimentos' in p.locator('.pcom').inner_text(), p.locator('.pcom').inner_text()
+    shot(p, '19b_crear_comida_buscar')
+    p.keyboard.press('Escape'); p.wait_for_timeout(300)
+    assert p.get_by_label('Nombre de la comida').count() == 1, 'Escape cierra solo la búsqueda, no la comida que se está armando'
+    p.get_by_label('Nombre de la comida').fill('Almuerzo de caraotas')
+    assert p.locator('.ec-i').count() == 2
+    gi = p.locator('.ec-i').nth(1).locator('input'); assert gi.input_value() == '150'
+    gi.fill('200'); gi.press('Enter'); p.wait_for_timeout(200); assert gi.input_value() == '200'
+    shot(p, '19c_crear_comida')
+    p.locator('.hoja-acc .btn.oro', has_text='Guardar comida').click(); p.wait_for_timeout(700)
+    g = [x for x in local(p).get('nutri_guardados', []) if x['asesorado_id'] == a['id'] and x['nombre'] == 'Almuerzo de caraotas']
+    assert len(g) == 1 and len(g[0]['items']) == 2 and g[0]['items'][1]['gramos'] == 200, g
+    assert 'Almuerzo de caraotas' in p.locator('.hoja').last.inner_text(); shot(p, '19d_mis_comidas')
+    p.locator('.hoja').last.get_by_role('button', name='Cerrar').click(); p.wait_for_timeout(300)
+    # agregarla entera al almuerzo de mañana
+    p.locator('.comida-n').nth(1).get_by_role('button', name='Agregar').click(); p.wait_for_timeout(300)
+    p.locator('.hoja .seg button', has_text='Mis comidas').click(); p.wait_for_timeout(300)
+    p.locator('.rep-t', has_text='Almuerzo de caraotas').click(); p.wait_for_timeout(1000)
+    assert p.locator('.comida-n').nth(1).locator('.reg').count() == 2
+    man = (hoy + datetime.timedelta(days=1)).isoformat()
+    assert len([x for x in local(p)['nutri_registros'] if x['fecha'] == man]) == 2
+    shot(p, '19e_manana_planificado', True)
+    p.get_by_role('button', name='Volver a hoy').click(); p.wait_for_timeout(500)
+    assert p.locator('.dia-plan').count() == 0 and p.locator('.reg').count() == 5
 
     # ---------- coach ve el registro ----------
     c.locator('.tab-dia', has_text='Registro').click(); c.wait_for_timeout(300); c.reload(); c.wait_for_timeout(1200)

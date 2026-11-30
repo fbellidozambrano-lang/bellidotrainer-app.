@@ -205,7 +205,7 @@ export function crearStoreLocal() {
       const d = leer(); const a = d.asesorados.find((x) => x.token === token && !x.archivado); if (!a) return null;
       const v = abiertoDe(d, a.id); const libre = !!v || coach || !!a.sinCodigo;
       const ps = d.programas.filter((p) => p.asesoradoId === a.id && p.visible !== false).sort((x, y) => (x.orden || 0) - (y.orden || 0))
-        .map((p) => (libre ? p : { id: p.id, asesoradoId: p.asesoradoId, nombre: p.nombre, orden: p.orden, nota: '', dias: (p.dias || []).map((x) => ({ id: x.id, nombre: x.nombre, grupos: (x.ejercicios || []).map((e) => e.grupo) })) }));
+        .map((p) => (libre ? p : { id: p.id, asesoradoId: p.asesoradoId, nombre: p.nombre, orden: p.orden, nota: '', dias: (p.dias || []).map((x) => ({ id: x.id, nombre: x.nombre, grupos: (x.ejercicios || []).map((e) => e.grupo), ...(x.casa ? { casa: x.casa } : {}) })) }));
       return { asesorado: { id: a.id, nombre: a.nombre, objetivo: a.objetivo, nivel: a.nivel, vence: a.vence || null, sexo: a.datos?.sexo || null, esquema: a.datos?.esquema || null, esq: a.datos?.esq || null }, controles: d.controles.filter((c) => c.asesoradoId === a.id).sort((x, y) => (x.fecha < y.fecha ? 1 : -1)).slice(0, 6), acceso: { abierto: libre, coach, permiso: v?.id || null, sinCodigo: !!a.sinCodigo, hasta: v && !a.sinCodigo ? new Date(Date.parse(v.abierto) + H4).toISOString() : null }, programas: ps,
         sesiones: d.sesiones.filter((s) => s.asesoradoId === a.id).sort((x, y) => (x.fecha < y.fecha ? 1 : -1)).slice(0, 400) };
     },
@@ -247,7 +247,7 @@ export function crearStoreLocal() {
       const idsPlan = (plan) => { const out = new Set(); const rec = (x) => { if (!x || typeof x !== 'object') return; if (typeof x.alimento_id === 'string') out.add(x.alimento_id); Object.values(x).forEach(rec); }; rec(plan); return [...out]; };
       const validarRegistro = (r) => {
         const f = String(r.fecha || ''); const hoyL = new Date(); const d = (x) => Math.round((Date.parse(x + 'T12:00:00') - Date.parse(hoyL.toISOString().slice(0, 10) + 'T12:00:00')) / 864e5);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || d(f) > 1 || d(f) < -60) throw new Error('fecha no valida');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || d(f) > 31 || d(f) < -60) throw new Error('fecha no valida'); // hasta 30 días adelante para planificar
         if (!['alimento', 'receta', 'plan', 'agua', 'sal', 'dia'].includes(r.tipo)) throw new Error('tipo no valido');
         if (Object.values(r.nutrientes || {}).some((v) => typeof v !== 'number' || v < 0)) throw new Error('nutrientes no validos');
       };

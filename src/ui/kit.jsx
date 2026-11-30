@@ -45,8 +45,16 @@ export function AvisosProvider({ children }) {
 export const useAviso = () => useContext(Ctx);
 
 // ---------- hoja inferior ----------
+// Escape cierra solo la hoja de más arriba (con hojas una encima de otra, la de abajo no pierde lo que tenía)
+const pilaHojas = [];
 export function Hoja({ titulo, onCerrar, children, acciones, ancha }) {
-  useEffect(() => { const k = (e) => e.key === 'Escape' && onCerrar?.(); addEventListener('keydown', k); const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { removeEventListener('keydown', k); document.body.style.overflow = o; }; }, [onCerrar]);
+  const cerrar = useRef(onCerrar); cerrar.current = onCerrar;
+  useEffect(() => {
+    const yo = {}; pilaHojas.push(yo);
+    const k = (e) => { if (e.key === 'Escape' && pilaHojas[pilaHojas.length - 1] === yo) cerrar.current?.(); };
+    addEventListener('keydown', k); const o = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    return () => { removeEventListener('keydown', k); pilaHojas.splice(pilaHojas.indexOf(yo), 1); document.body.style.overflow = o; };
+  }, []);
   return (
     <div className="velo" onMouseDown={(e) => e.target === e.currentTarget && onCerrar?.()}>
       <div className="hoja" role="dialog" aria-label={typeof titulo === 'string' ? titulo : undefined} style={ancha ? { maxWidth: 720 } : null}>

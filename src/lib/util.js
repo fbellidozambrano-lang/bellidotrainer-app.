@@ -155,7 +155,7 @@ export function nuevoPrograma(asesoradoId, dias, nombre) {
   return { id: uuid(), asesoradoId, nombre: nombre || `Plan ${dias} días`, nota: '', orden: 0, visible: true,
     dias: Array.from({ length: dias }, (_, i) => ({ id: uuid(), nombre: `Día ${i + 1}`, ejercicios: [] })) };
 }
-export const clonarDias = (dias) => dias.map((d) => ({ id: uuid(), nombre: d.nombre, ejercicios: (d.ejercicios || []).map(copiaEj) }));
+export const clonarDias = (dias) => dias.map((d) => ({ id: uuid(), nombre: d.nombre, ejercicios: (d.ejercicios || []).map(copiaEj), ...(Array.isArray(d.casa) && d.casa.length ? { casa: d.casa.map(copiaEj) } : {}) }));
 
 // ---------- pagos ----------
 export function sumarMes(f) {

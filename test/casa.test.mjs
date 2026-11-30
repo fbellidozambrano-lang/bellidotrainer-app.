@@ -4,7 +4,7 @@ globalThis.localStorage = { _: {}, getItem(k) { return this._[k] ?? null; }, set
 const { CASA, diaCasa, programaCasa, gruposDelDia } = await import('../src/data/casa.js');
 const { GRUPOS } = await import('../src/data/constants.js');
 const { crearStoreLocal } = await import('../src/data/store.js');
-const { hoy, nuevoPrograma } = await import('../src/lib/util.js');
+const { hoy, nuevoPrograma, clonarDias } = await import('../src/lib/util.js');
 let ok = 0; const t = async (n, f) => { await f(); ok++; console.log('ok -', n); };
 const ej = (ejercicio, grupo) => ({ id: ejercicio, ejercicio, grupo });
 
@@ -36,5 +36,20 @@ await t('el entreno en casa se guarda sin código y no bloquea la rutina', async
   const c = diaCasa(d.programas[0].dias[0]);
   await st.atletaGuardarCasa(a.token, { id: crypto.randomUUID(), fecha: hoy(), dia: c.nombre, programaNombre: 'En casa', series: [{ ejercicio: c.ejercicios[0].ejercicio, serie: 1, peso: 0, reps: 12 }] });
   const all = await st.cargarTodo(); assert.equal(all.sesiones[0].origen, 'casa');
+});
+await t('la rutina en casa que arma el coach reemplaza a la automática y se copia con el programa', async () => {
+  const d = { id: 'd9', nombre: 'Pierna', ejercicios: [ej('Sentadilla', 'Cuádriceps')], casa: [{ id: 'x1', ejercicio: 'Zancadas con mochila', grupo: 'Cuádriceps', series: 4, repMin: 12, repMax: 15, descanso: 45 }, { id: 'x2', ejercicio: 'Puente de glúteo', grupo: 'Glúteo', series: 3, repMin: 15, repMax: 20 }] };
+  const c = diaCasa(d); assert.equal(c.personalizada, true); assert.deepEqual(c.ejercicios.map((e) => e.ejercicio), ['Zancadas con mochila', 'Puente de glúteo']);
+  assert.equal(c.ejercicios[0].series, 4); assert.ok(c.minutos > 0); assert.equal(new Set(c.ejercicios.map((e) => e.id)).size, 2);
+  assert.ok(!diaCasa({ ...d, casa: [] }).personalizada, 'vacía → vuelve la automática');
+  const [k] = clonarDias([d]); assert.equal(k.casa.length, 2); assert.notEqual(k.casa[0].id, 'x1'); assert.equal(k.casa[0].ejercicio, 'Zancadas con mochila');
+  assert.equal(clonarDias([{ ...d, casa: undefined }])[0].casa, undefined);
+});
+await t('la rutina en casa del coach le llega al asesorado aunque su rutina esté bloqueada', async () => {
+  const st = crearStoreLocal(); const a = await st.guardarAsesorado({ id: 'a2', nombre: 'Ana Casa', token: 'f'.repeat(32), datos: {} });
+  const pr = nuevoPrograma(a.id, 1); pr.dias[0].ejercicios = [{ id: 'e1', ejercicio: 'Press banca', grupo: 'Pecho' }]; pr.dias[0].casa = [{ id: 'c1', ejercicio: 'Flexiones con mochila', grupo: 'Pecho', series: 4, repMin: 8, repMax: 12 }];
+  await st.guardarPrograma(pr); const d = await st.atletaCargar(a.token); assert.equal(d.acceso.abierto, false);
+  assert.ok(!d.programas[0].dias[0].ejercicios?.length, 'la rutina del gym sigue bloqueada');
+  assert.equal(diaCasa(d.programas[0].dias[0]).ejercicios[0].ejercicio, 'Flexiones con mochila');
 });
 console.log(`\n${ok} pruebas OK`);

@@ -127,7 +127,7 @@ export default function CoachApp({ store }) {
       return <Entrenamiento modo="coach" programa={p} dia={d} historial={ss} quien={a.nombre.split(' ')[0]} claveBorrador={`bt:borrador:c:${a.id}:${p.id}:${d.id}`}
         sexo={a.datos?.sexo || ''} esquemaBase={baseDe(a)} onGuardar={async (s) => { await acc.guardarSesion({ ...s, asesoradoId: a.id, origen: 'coach' }); return {}; }} onSalir={() => ir('a', a.id)} />;
     }
-    return <Hub a={a} programas={ps} sesiones={ss} acc={acc} store={store} controles={datos.controles.filter((c) => c.asesoradoId === a.id)} faltaTablas={datos.faltaTablas} />;
+    return <Hub a={a} programas={ps} sesiones={ss} acc={acc} store={store} controles={datos.controles.filter((c) => c.asesoradoId === a.id)} faltaTablas={datos.faltaTablas} biblioteca={datos.biblioteca || []} />;
   }
   return <Inicio datos={datos} acc={acc} store={store} usuario={usuario} entrenando={activos(vivo)} recargarVivo={recargarVivo} />;
 }

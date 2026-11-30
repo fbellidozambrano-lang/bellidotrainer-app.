@@ -52,18 +52,25 @@ export function gruposDelDia(dia) {
 }
 
 const MAX = 6;
-// Rutina en casa para un día de la rutina
+const minutosDe = (ejercicios) => { const seg = ejercicios.reduce((t, e) => t + (Number(e.series) || 0) * ((e.tipo === 'tiempo' ? Number(e.segundos) || 30 : 40) + (Number(e.descanso) || 0)), 0); return Math.max(10, Math.round(seg / 60 / 5) * 5); };
+// Rutina en casa para un día de la rutina. Si el coach la cambió (dia.casa), se usa la suya; si no, se arma sola.
 export function diaCasa(dia) {
+  if (Array.isArray(dia.casa) && dia.casa.length) {
+    const ejercicios = dia.casa.map((e, i) => normEj({ esquema: 'recto', ...e, id: e.id || `casa-${dia.id}-${i}` }));
+    return { id: `casa-${dia.id}`, nombre: `${dia.nombre} en casa`, base: dia.nombre, grupos: [...new Set(ejercicios.map((e) => e.grupo).filter(Boolean))], minutos: minutosDe(ejercicios), ejercicios, personalizada: true };
+  }
   const grupos = gruposDelDia(dia).filter((g) => CASA[g]);
   const elegidos = []; const vistos = new Set();
   grupos.forEach((g) => { const c = CASA[g]; if (elegidos.length < MAX && !vistos.has(c.ejercicio)) { vistos.add(c.ejercicio); elegidos.push([g, c]); } });
   if (elegidos.length < 4 && !vistos.has(CASA.Core.ejercicio)) elegidos.push(['Core', CASA.Core]); // que valga la pena
   const ejercicios = elegidos.map(([g, c], i) => normEj({ id: `casa-${dia.id}-${i}`, ejercicio: c.ejercicio, grupo: g, tipo: c.tipo, series: c.series, repMin: c.repMin, repMax: c.repMax, segundos: c.segundos, descanso: c.descanso, rpe: c.rpe, pesoSugerido: c.carga, nota: c.nota, esquema: 'recto' }));
-  const seg = ejercicios.reduce((t, e) => t + e.series * ((e.tipo === 'tiempo' ? e.segundos : 40) + e.descanso), 0);
-  return { id: `casa-${dia.id}`, nombre: `${dia.nombre} en casa`, base: dia.nombre, grupos: elegidos.map((x) => x[0]), minutos: Math.max(10, Math.round(seg / 60 / 5) * 5), ejercicios };
+  return { id: `casa-${dia.id}`, nombre: `${dia.nombre} en casa`, base: dia.nombre, grupos: elegidos.map((x) => x[0]), minutos: minutosDe(ejercicios), ejercicios };
 }
 
 // Versión en casa de un programa (mismo número de días)
 export function programaCasa(p) {
   return { id: `casa-${p.id}`, programaBase: p.id, nombre: `${p.nombre} · en casa`, nota: '', dias: (p.dias || []).map(diaCasa) };
 }
+
+// los ejercicios caseros que se ofrecen al editar la rutina en casa
+export const NOMBRES_CASA = [...new Set(Object.values(CASA).map((c) => c.ejercicio))];
