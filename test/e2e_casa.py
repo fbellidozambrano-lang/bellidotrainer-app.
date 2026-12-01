@@ -21,8 +21,9 @@ with sync_playwright() as pw:
     ctx = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     ctx.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript', body='window.BT_CONFIG={};'))
     c = ctx.new_page(); c.on('pageerror', lambda e: errs.append('coach: ' + str(e)))
-    c.goto(BASE + '/'); c.evaluate("d => { localStorage.clear(); localStorage.setItem('bt:v9:local', JSON.stringify(d)); }", DATA)
-    c.goto(BASE + f"/#/a/{a['id']}"); c.reload(); c.wait_for_timeout(900)
+    # los datos se siembran antes de que arranque la app (una sola vez por contexto), así no compite con su primer guardado
+    ctx.add_init_script("if (!localStorage.getItem('e2e-sembrado')) { localStorage.clear(); localStorage.setItem('bt:v9:local', " + json.dumps(json.dumps(DATA)) + "); localStorage.setItem('e2e-sembrado', '1'); }")
+    c.goto(BASE + f"/#/a/{a['id']}"); c.wait_for_timeout(900)
 
     # ---------- coach: ve la automática y la cambia ----------
     c.locator('.casa-coach', has_text='Rutina en casa').click(); c.wait_for_timeout(400)
@@ -72,7 +73,7 @@ with sync_playwright() as pw:
     assert f'{len(nombres)} ejercicios' in at.locator('.dia-card.casa').first.inner_text()
     shot(at, '06_atleta_casa')
     at.locator('.dia-card.casa').first.click(); at.wait_for_timeout(700)
-    t = at.inner_text('body'); assert 'Zancadas con mochila' in t and 'Puente de glúteo a una pierna' in t and ult not in t, t[:600]
+    t = at.inner_text('body').lower(); assert 'zancadas con mochila' in t and 'puente de glúteo a una pierna' in t and ult.lower() not in t, t[:600]  # los nombres se ven en mayúsculas
     shot(at, '07_atleta_entrena_casa')
 
     # ---------- volver a la automática ----------

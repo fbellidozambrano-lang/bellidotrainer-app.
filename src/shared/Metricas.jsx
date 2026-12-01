@@ -33,7 +33,7 @@ function Constancia({ sesiones, meta }) {
   return (
     <svg className="graf" viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label="Entrenamientos por semana">
       {meta > 0 && <><line x1="0" x2={W} y1={H - (meta / max) * H} y2={H - (meta / max) * H} stroke="#5c4700" strokeDasharray="4 4" /><text x={W} y={H - (meta / max) * H - 5} textAnchor="end" style={{ fill: '#B98F00' }}>meta {meta}</text></>}
-      {semanas.map((s, i) => { const h = (s.n / max) * H; return <g key={s.l}><rect x={i * bw + 4} y={H - Math.max(h, 3)} width={bw - 8} height={Math.max(h, 3)} rx="4" fill={s.n ? (meta && s.n >= meta ? '#FFC400' : '#8a6a00') : '#262626'} />
+      {semanas.map((s, i) => { const h = (s.n / max) * H; return <g key={s.l}><rect x={i * bw + 4} y={H - Math.max(h, 3)} width={bw - 8} height={Math.max(h, 3)} rx="4" fill={s.n ? (meta && s.n >= meta ? '#F5C518' : '#8a6a00') : '#262626'} />
         {s.n > 0 && <text x={i * bw + bw / 2} y={H - h - 5} textAnchor="middle" style={{ fill: '#BAB7B0', fontWeight: 600 }}>{s.n}</text>}</g>; })}
       <text x="4" y={H + 15}>{fCorta(semanas[0].l)}</text><text x={W - 4} y={H + 15} textAnchor="end">esta semana</text>
     </svg>
@@ -134,9 +134,9 @@ export default function Metricas({ sesiones, programas = [], nombre, onBorrarSes
         <div className="tarj">
           <select className="in" value={sel} onChange={(e) => setEj(e.target.value)} aria-label="Ejercicio">{ejercicios.map((x) => <option key={x}>{x}</option>)}</select>
           <div style={{ marginTop: 14 }}>
-            {tiempo ? <Linea datos={prog} series={[{ k: 'seg', c: '#4FB6FF' }]} /> : <Linea datos={prog} series={[{ k: 'e1rm', c: '#FFC400' }, { k: 'carga', c: '#8F8C86', w: 2, dash: '4 4' }]} />}
+            {tiempo ? <Linea datos={prog} series={[{ k: 'seg', c: '#4FB6FF' }]} /> : <Linea datos={prog} series={[{ k: 'e1rm', c: '#F5C518' }, { k: 'carga', c: '#8F8C86', w: 2, dash: '4 4' }]} />}
           </div>
-          {!tiempo && <div className="ley"><span><i style={{ background: '#FFC400' }} />Fuerza estimada (kg)</span><span><i style={{ background: '#8F8C86' }} />Carga máxima</span></div>}
+          {!tiempo && <div className="ley"><span><i style={{ background: '#F5C518' }} />Fuerza estimada (kg)</span><span><i style={{ background: '#8F8C86' }} />Carga máxima</span></div>}
           {subida > 0.5 && <p className="aviso" style={{ marginTop: 12 }}><Ico n="fuego" s={20} /><span>En {sel} la fuerza estimada subió <b>{fmt(subida, 1)}%</b> desde el primer registro.<small className="merito">{merito('fuerza', sel)}</small></span></p>}
           <div className="kpis">
             <div className="kpi"><b className="num">{tiempo ? `${fmt(rec.maxSeg)}s` : fmt(rec.maxPeso, 1)}</b><span>{tiempo ? 'mejor tiempo' : 'carga máxima (kg)'}</span></div>

@@ -10,6 +10,7 @@ import { mismoNombre } from '../lib/nombres.js';
 import { resumenCompartir } from '../lib/compartir.js';
 import Compartir from './Compartir.jsx';
 // la silueta pesa ~130 kB: se carga recién al terminar el entreno
+import { Sobrecarga, CapsulaDescanso, VideoCompacto, rpeNivel } from './Cockpit.jsx';
 const MapaMuscular = React.lazy(() => import('./MapaMuscular.jsx'));
 import MarcaSerie from './MarcaSerie.jsx';
 import { TECNICAS, tecnicaDe, filasUnilaterales, filasBilaterales, numeroFila, LADOS, balanceLados } from '../lib/series.js';
@@ -68,17 +69,6 @@ function Marcas({ historial, ej }) {
         <p className="ayuda" style={{ margin: '8px 0 0' }}>1RM estimado: el peso que podrías levantar una sola vez, calculado de tu mejor serie.</p>
       </details>
     </>
-  );
-}
-
-// Video de YouTube vertical (formato shorts 9:16), visible de una vez
-function Video({ id, titulo, onOcultar }) {
-  return (
-    <div className="video-v">
-      <div className="video-9x16"><iframe src={`https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0&modestbranding=1`} title={titulo} loading="lazy"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div>
-      <button className="btn chico fant" onClick={onOcultar}><Ico n="cerrar" s={14} />Ocultar video</button>
-    </div>
   );
 }
 
@@ -195,7 +185,7 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
   const [notas, setNotas] = useState(() => guardado?.notas || {});
   const [inicio] = useState(() => guardado?.inicio || Date.now());
   const [fecha, setFecha] = useState(() => guardado?.fecha || hoy());
-  const [ocultos, setOcultos] = useState({}); const [rpe, setRpe] = useState(null); const [conv, setConv] = useState(false); const [tec, setTec] = useState(null);
+  const [rpe, setRpe] = useState(null); const [conv, setConv] = useState(false); const [tec, setTec] = useState(null);
   const atleta = modo !== 'coach';
   const [finAt, setFinAt] = useState(0); const [total, setTotal] = useState(0); const [, tick] = useState(0); const alarma = useRef([]);
   const [cierre, setCierre] = useState(false); const [fin, setFin] = useState(null); const [guardando, setGuardando] = useState(false); const [compartir, setCompartir] = useState(false);
@@ -351,13 +341,12 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
         const pe0 = conPl ? null : progresoEjercicio(filas, historial, ej.ejercicio, T); const pe = pe0 && (!atleta || pe0.vsRecord > 0 || pe0.vsAntes > 0.05) ? pe0 : null;
         const ae0 = conPl ? analizarEjercicio({ cfg, filas, prev, rec: recEj, ej }) : null; const ae = atleta ? ejercicioPositivo(ae0) : ae0;
         return (
-          <article className="ent" key={ej.id} style={{ borderLeft: `4px solid ${colorGrupo(ej.grupo)}` }}>
+          <article className={`ent ${ae?.record || pe?.vsRecord > 0 ? 'pr' : ''}`} key={ej.id} style={{ '--grupo': colorGrupo(ej.grupo) }}>
             <div className="ent-cab">
               <h3>{ej.ejercicio}<small className="muted">{ej.grupo} · {ej.series} series · {T ? `${ej.segundos} s` : `${ej.repMin}–${ej.repMax} reps`} · RPE {fmt(ej.rpe, 1)} · descanso {ej.descanso ?? 90} s</small></h3>
-              {yt && ocultos[ej.id] && <button className="ico-b oro" onClick={() => setOcultos((o) => ({ ...o, [ej.id]: false }))} aria-label="Ver video"><Ico n="play" /></button>}
             </div>
             <div className="ent-cuerpo">
-              {yt && !ocultos[ej.id] && <Video id={yt} titulo={ej.ejercicio} onOcultar={() => setOcultos((o) => ({ ...o, [ej.id]: true }))} />}
+              {yt && <VideoCompacto id={yt} titulo={ej.ejercicio} />}
               {prev ? <>
                 <p className="previa-t">La vez pasada · {fCorta(prev.fecha)}</p>
                 <div className="previa">{prev.series.map((x, i) => <span key={i}><b>{x.seg ? `${x.seg}s` : fmt(x.peso, 1)}</b>{!x.seg && <> kg × {x.reps}</>} {x.rpe ? <i>@{fmt(x.rpe, 1)}</i> : null}<MarcaSerie x={x} /></span>)}</div>
@@ -372,14 +361,16 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
               {cfg && atleta && (cfg.k !== 'recto' || cfg.aprox > 0) && <div className="esq-b fijo"><span className="esq-ico">{esquemaInfo(cfg.k)?.c}</span><div><b>{nombreEsquema(cfg)}</b><small>{textoEsquema(cfg, ej.rpe)}</small></div></div>}
               {ej.nota && <div className="nota-coach"><small>Nota de tu coach</small>{ej.nota}</div>}
               <div className="sets">
-                {ae && <div className={`prog-ej ${ae.clase}`}>
-                  <Ico n={ae.record ? 'fuego' : 'tendencia'} s={16} />
-                  <span>{ae.record && <><b>Récord: {ae.signo(ae.record)}</b> sobre tu mejor marca{ae.partes.length ? ' · ' : ''}</>}
-                    {ae.partes.map((x, i) => <React.Fragment key={i}>{i ? ' · ' : ''}{x.t} <b>{x.txt}</b></React.Fragment>)}{ae.partes.some((x) => x.v != null) ? ' vs. la vez pasada' : ''}</span></div>}
+                {ae && (() => { const princ = ae.partes.find((x) => x.v != null);
+                  return <div className={`prog-ej ${ae.clase}`}>
+                    <Sobrecarga pct={ae.record ?? princ?.v ?? 0} record={!!ae.record} titulo={princ ? `${princ.t} vs. sesión anterior` : 'vs. sesión anterior'}
+                      detalle={<>{ae.record && <>Récord: {ae.signo(ae.record)} sobre tu mejor marca{ae.partes.length ? ' · ' : ''}</>}
+                        {ae.partes.map((x, i) => <React.Fragment key={i}>{i ? ' · ' : ''}{x.t} <b>{x.txt}</b></React.Fragment>)}</>} />
+                  </div>; })()}
                 {pe && (pe.vsAntes != null || pe.vsRecord != null) && <div className={`prog-ej ${pe.vsRecord > 0 ? 'record' : pe.vsAntes > 0 ? 'sube' : pe.vsAntes < 0 ? 'baja' : ''}`}>
-                  <Ico n={pe.vsRecord > 0 ? 'fuego' : 'tendencia'} s={16} />
-                  {pe.vsRecord > 0 ? <span><b>Récord: {textoPct(pe.vsRecord, 1)}</b> sobre tu mejor marca</span>
-                    : pe.vsAntes != null ? <span>Hoy vas <b>{textoPct(pe.vsAntes, 1)}</b> {T ? 'en tiempo' : 'de fuerza'} vs. la vez pasada</span> : null}</div>}
+                  <Sobrecarga pct={pe.vsRecord > 0 ? pe.vsRecord : pe.vsAntes} record={pe.vsRecord > 0} titulo={T ? 'Tiempo vs. sesión anterior' : 'Fuerza vs. sesión anterior'}
+                    detalle={pe.vsRecord > 0 ? <>Récord: <b>{textoPct(pe.vsRecord, 1)}</b> sobre tu mejor marca{pe.vsAntes != null ? <> · {textoPct(pe.vsAntes, 1)} vs. la vez pasada</> : null}</> : null} />
+                </div>}
                 <div className="set-h"><span>#</span><span>Peso</span><span>{T ? 'Seg' : 'Reps'}</span><span>RPE</span><span /></div>
                 {filas.map((s, k) => { const av = s.tocada || s.hecha ? revisarSerie(s, ej, recEj) : null;
                   const pr0 = !av && !s.pl && (s.tocada || s.hecha) ? progresoSerie(s, previaFila(prev, filas, k, numeroFila(filas, k)), T) : null; const pr = pr0 && (!atleta || pr0.pct > 0.05) ? pr0 : null;
@@ -391,7 +382,7 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
                       <b>{et}{s.lado && <small>{s.lado}</small>}</b>{s.tecnica ? <em>{tecnicaDe(s.tecnica)?.c}</em> : s.rol && (s.rol !== 'max' || !s.lado) ? <i className="rol">{s.rol === 'top' ? 'TOP' : s.rol === 'bo' ? 'BO' : 'MAX'}</i> : null}</button>
                     <input className="cel" inputMode="decimal" value={s.peso} placeholder="kg" onFocus={(e) => e.target.select()} onChange={(e) => set(ej.id, k, 'peso', e.target.value)} aria-label={`Peso serie ${k + 1}`} />
                     <input className="cel" inputMode="numeric" value={T ? s.seg : s.reps} placeholder={T ? 's' : '—'} onFocus={(e) => e.target.select()} onChange={(e) => set(ej.id, k, T ? 'seg' : 'reps', e.target.value)} aria-label={`${T ? 'Segundos' : 'Repeticiones'} serie ${k + 1}`} />
-                    <div className="cel-rpe"><input className="cel" inputMode="decimal" value={s.rpe} placeholder={fmt(ej.rpe, 1)} onFocus={(e) => e.target.select()} onChange={(e) => set(ej.id, k, 'rpe', e.target.value)} aria-label={`RPE serie ${k + 1}`} />
+                    <div className={`cel-rpe ${rpeNivel(s.rpe || (s.hecha ? ej.rpe : ''))}`}><input className="cel" inputMode="decimal" value={s.rpe} placeholder={fmt(ej.rpe, 1)} onFocus={(e) => e.target.select()} onChange={(e) => set(ej.id, k, 'rpe', e.target.value)} aria-label={`RPE serie ${k + 1}`} />
                       <button onClick={() => setRpe({ id: ej.id, k })} aria-label="Qué es el RPE">?</button></div>
                     <button className={`hecho ${s.hecha ? 'on' : ''}`} onClick={() => marcar(ej, k)} aria-label={`Marcar serie ${k + 1} hecha`}><Ico n="check" w={2.6} /></button>
                   </div>
@@ -407,7 +398,7 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
                   {sb && <button className="sub-mas" onClick={() => masSub(ej.id, k)}><Ico n="mas" s={14} />{(s.subs || []).length ? sb.mas : sb.nombre}</button>}
                   {av && <p className={`set-aviso ${av.nivel}`} role="alert">{av.texto}</p>}
                   {af && <p className={`set-prog ${af.clase}`}>{af.texto}</p>}
-                  {pr && pr.pct != null && <p className={`set-prog ${pr.pct > 0.05 ? 'sube' : pr.pct < -0.05 ? 'baja' : ''}`}>{pr.pct > 0.05 ? '▲' : pr.pct < -0.05 ? '▼' : '='} {textoPct(pr.pct, 1)} vs. la vez pasada ({pr.antes}{T ? '' : ' kg'})</p>}
+                  {pr && pr.pct != null && <p className={`set-prog ${pr.pct > 0.05 ? 'sube' : pr.pct < -0.05 ? 'baja' : ''}`}>{pr.pct > 0.05 ? '▲' : pr.pct < -0.05 ? '▼' : '='} <b>{textoPct(pr.pct, 1)}</b> <span>vs. la vez pasada · {pr.antes}{T ? '' : ' kg'}</span></p>}
                   </React.Fragment>); })}
               </div>
               {T && (() => { const k = filas.findIndex((x) => !x.hecha); if (k < 0) return null; const meta = Number(ej.segundos) || nSeg(filas[k].seg) || 40;
@@ -432,12 +423,11 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
           <div className="iso-barra"><i style={{ width: `${previo ? 0 : Math.min(100, (seg / iso.meta) * 100)}%` }} /></div>
           <div className="iso-acc"><button onClick={() => terminarIso(false)}>Cancelar</button><button className="ok" onClick={() => terminarIso(true)} disabled={previo}>Terminé</button></div>
         </div>; })()}
-      {finAt > 0 && <div className="reloj" role="timer"><b>{Math.floor(restan / 60)}:{String(restan % 60).padStart(2, '0')}<small>de {Math.floor(total / 60)}:{String(total % 60).padStart(2, '0')}</small></b>
-        <button onClick={() => sumar(30)}>+30 s</button><button onClick={() => arrancar(0)}>Saltar</button></div>}
+      {finAt > 0 && <CapsulaDescanso restan={restan} total={total} onSumar={() => sumar(30)} onSaltar={() => arrancar(0)} />}
 
       {rpe && <Hoja titulo="¿Qué es el RPE?" onCerrar={() => setRpe(null)}>
         <p className="muted" style={{ marginBottom: 14 }}>Cuánto te costó la serie. Pregúntate: ¿cuántas repeticiones más podía hacer con buena técnica? Toca la que corresponde.</p>
-        <div className="rpe-l">{ESCALA_RPE.map(([v, a, b]) => <button key={v} className="rpe-f" onClick={() => { set(rpe.id, rpe.k, 'rpe', String(v)); setRpe(null); }}><b>{String(v).replace('.', ',')}</b><div><strong>{a}</strong><span>{b}</span></div></button>)}</div>
+        <div className="rpe-l">{ESCALA_RPE.map(([v, a, b]) => <button key={v} className={`rpe-f ${rpeNivel(v)}`} onClick={() => { set(rpe.id, rpe.k, 'rpe', String(v)); setRpe(null); }}><b>{String(v).replace('.', ',')}</b><div><strong>{a}</strong><span>{b}</span></div></button>)}</div>
       </Hoja>}
 
       {conv && <Conversor onCerrar={() => setConv(false)} />}

@@ -43,7 +43,7 @@ export function cargaMuscular(series = []) {
 // Escala por series efectivas en la sesión
 export const NIVELES = [
   { n: 'Poco', r: '1–2 series', c: '#FFE08A' },
-  { n: 'Moderado', r: '3–4', c: '#FFC400' },
+  { n: 'Moderado', r: '3–4', c: '#F5C518' },
   { n: 'Alto', r: '5–7', c: '#FF7A1A' },
   { n: 'Muy alto', r: '8 o más', c: '#E5262B' },
 ];
