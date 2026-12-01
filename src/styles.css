@@ -1255,3 +1255,31 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opa
 .mosaico.chico .losa>div{min-width:0}
 .mosaico.chico .losa h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(17px,5.4vw,22px)}
 .losa-n{top:7px;right:7px;min-width:20px;height:20px;padding:0 5px;font-size:11.5px;font-family:var(--mono);box-shadow:0 0 0 3px var(--s1),0 0 10px rgba(239,68,68,.55)}
+
+/* ---------- cockpit · entrenando ahora (coach) y ajustes en vivo ---------- */
+.vivo{background:var(--s1);border-color:var(--line);border-radius:22px;padding:16px;box-shadow:var(--spec)}
+.vivo-dato b{font-family:var(--mono);font-weight:700;font-size:22px;letter-spacing:-.04em;word-spacing:-.32em}
+.vivo-dato span{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--tlm)}
+.vivo-barra{height:3px;background:rgba(255,255,255,.07)}
+.vivo-barra i{background:linear-gradient(90deg,var(--gold2),var(--gold));box-shadow:0 0 10px rgba(245,197,24,.55);transition:width .6s var(--ease)}
+.vivo-ej{padding:14px 0}
+.vivo-ej-cab{display:flex;align-items:flex-start;gap:10px}
+.vivo-ej-t{flex:1;min-width:0}
+.vivo-ej-t strong{font-family:var(--cond);font-weight:800;font-size:21px;letter-spacing:-.01em;text-transform:uppercase;line-height:1.05;display:inline}
+.vivo-ej-t span{display:block;margin-top:4px;font-size:12.5px;color:var(--mute)}
+.vivo-ej-t span b{color:var(--chalk);font-size:12.5px}
+.vivo-ej.listo .vivo-ej-t strong::after{content:' ✓';color:var(--ok);font-family:var(--body)}
+.vivo-aj{flex:none;height:36px}
+.vivo-l{margin:12px 0 0}
+.vivo-ej .previa{margin-top:5px}
+.vivo-ej .previa b{font-family:var(--mono);font-weight:500;font-size:14.5px;letter-spacing:-.02em}
+.vivo-ej .previa.antes{color:var(--mute)}.vivo-ej .previa.antes b{color:var(--mute2)}
+.vivo-ej .marcas{margin-top:12px}
+.vivo-ej .vivo-prog{margin:12px 0 0;font-family:var(--body);font-size:inherit;letter-spacing:0}
+.vivo-sync{display:flex;align-items:center;gap:7px;margin:10px 0 0;padding:8px 11px;border-radius:12px;font-size:12.5px;font-weight:600;color:var(--gold);background:var(--goldbg);border:1px solid rgba(245,197,24,.25)}
+.vivo-sync.ok{color:var(--ok);background:rgba(16,185,129,.08);border-color:rgba(16,185,129,.28)}
+.vivo-mas{margin-top:12px;border-style:dashed}
+.donde{display:grid;gap:8px}
+.ajustado{display:inline-flex;align-items:center;height:20px;padding:0 8px;margin-left:8px;border-radius:999px;vertical-align:4px;
+  font:600 10px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;font-style:normal;color:var(--gold);background:var(--goldtint);border:1px solid rgba(245,197,24,.35)}
+.ent-cab h3 .ajustado{vertical-align:6px;animation:bt-check .5s var(--spring)}

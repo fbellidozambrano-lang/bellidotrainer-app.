@@ -15,6 +15,7 @@ export function fakeSupabase(db) {
       gte(c, v) { st.where.push([c, '>=', v]); return b; },
       lte(c, v) { st.where.push([c, '<=', v]); return b; },
       upsert(r) { st.op = 'upsert'; st.rows = Array.isArray(r) ? r : [r]; return b; },
+      update(r) { st.op = 'update'; st.rows = [r]; return b; },
       delete() { st.op = 'delete'; return b; },
       then(res, rej) { return run().then(res, rej); },
     };
@@ -25,6 +26,7 @@ export function fakeSupabase(db) {
         let sql;
         if (st.op === 'select') sql = `select * from ${tabla}${where}${st.orders.length ? ' order by ' + st.orders.join(',') : ''}${st.range ? ` offset ${st.range[0]} limit ${st.range[1] - st.range[0] + 1}` : ''}`;
         else if (st.op === 'delete') sql = `delete from ${tabla}${where}`;
+        else if (st.op === 'update') { params.length = 0; const set = Object.keys(st.rows[0]).map((c) => `${c}=${p(st.rows[0][c])}`).join(','); const w = st.where.length ? ' where ' + st.where.map(([c, o, v]) => `${c} ${o} ${p(v)}`).join(' and ') : ''; sql = `update ${tabla} set ${set}${w} returning *`; }
         else {
           const cols = Object.keys(st.rows[0]);
           const vals = st.rows.map((r) => '(' + cols.map((c) => p(r[c])).join(',') + ')').join(',');

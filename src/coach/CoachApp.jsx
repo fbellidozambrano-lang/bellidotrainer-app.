@@ -106,7 +106,7 @@ export default function CoachApp({ store }) {
 
   const [r0, id, r2, r3, r4] = ruta;
   if (r0 === 'ajustes') return <Ajustes store={store} datos={datos} acc={acc} usuario={usuario} />;
-  if (r0 === 'envivo') return <EnVivo datos={datos} vivo={vivo} recargar={recargarVivo} />;
+  if (r0 === 'envivo') return <EnVivo datos={datos} vivo={vivo} recargar={recargarVivo} store={store} acc={acc} />;
   if (r0 === 'alimentos') return <React.Suspense fallback={<Cargando reintentar={() => location.reload()} />}><BaseAlimentos store={store} /></React.Suspense>;
   if (r0 === 'periodizacion') return <Periodizacion datos={datos} acc={acc} inicial={id} />;
   if (r0 === 'biblioteca') return <Biblioteca datos={datos} acc={acc} usuario={usuario} />;

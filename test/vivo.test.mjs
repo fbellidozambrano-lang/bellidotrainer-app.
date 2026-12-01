@@ -40,13 +40,47 @@ for (const modo of ['nube', 'local']) {
     assert.equal(await st.atletaProgreso(a.token, { dia: 'Pierna', hechas: 3, total: 12, ejercicios: [{ ejercicio: 'Sentadilla', series: [{ peso: '80', reps: '8', hecha: true }] }] }), true);
     await entrar(); let v = await st.entrenandoAhora();
     assert.equal(v.length, 1); assert.equal(v[0].asesoradoId, a.id); assert.equal(v[0].progreso.hechas, 3); assert.ok(v[0].progresoAt); assert.equal(v[0].usado, null);
+    // el coach ajusta el entreno abierto y el teléfono del asesorado lo recibe
+    const aj = { v: 1, diaId: 'd1', ejercicios: { e1: { series: 4, pesoSugerido: '85 kg' } }, nuevos: [], quitar: [] };
+    await st.ajustarVivo(v[0].id, aj); await salir();
+    assert.deepEqual(await st.atletaAjustes(a.token), aj);
+    assert.equal(await st.atletaAjustes('x'.repeat(32)), null, 'otro enlace no ve nada');
     await salir(); const d = await st.atletaCargar(a.token);
     await st.atletaGuardarSesion(a.token, { id: crypto.randomUUID(), fecha: hoy(), dia: 'Pierna', series: [{ ejercicio: 'Sentadilla', serie: 1, peso: 80, reps: 8 }], permiso: d.acceso.permiso });
     await entrar(); v = await st.entrenandoAhora(); assert.ok(v[0].usado, 'debía quedar como terminado');
+    await salir(); assert.equal(await st.atletaAjustes(a.token), null, 'terminado el entreno, ya no hay ajustes'); await entrar();
     // editar a mano una sesión ya guardada
     const ses = (await st.cargarTodo()).sesiones[0];
     await st.guardarSesion({ ...ses, fecha: ses.fecha, series: [{ ejercicio: 'Sentadilla', serie: 1, peso: 82.5, reps: 8 }, { ejercicio: 'Sentadilla', serie: 2, peso: 82.5, reps: 7 }] });
     const e = (await st.cargarTodo()).sesiones.find((x) => x.id === ses.id); assert.equal(e.series.length, 2); assert.equal(e.series[0].peso, 82.5); assert.equal(e.origen, 'asesorado');
   });
 }
+
+const { aplicarAjustes, conCambio, diferencia, fusionarFilas, firmaEj, cambioDeEjercicio } = await import('../src/lib/vivo.js');
+await t('ajustes en vivo: cambiar, agregar y quitar ejercicios sobre el día', async () => {
+  const dia = { id: 'd1', nombre: 'Pierna', ejercicios: [{ id: 'a', ejercicio: 'Sentadilla', series: 3, pesoSugerido: '80 kg' }, { id: 'b', ejercicio: 'Prensa', series: 3 }] };
+  assert.equal(aplicarAjustes(dia, null), dia);
+  let aj = conCambio(null, { base: dia.ejercicios[0], nuevo: { ...dia.ejercicios[0], series: 4, pesoSugerido: '85 kg' }, id: 'a' });
+  assert.equal(aj.v, 1); assert.deepEqual(aj.ejercicios.a, { series: 4, pesoSugerido: '85 kg' }, 'solo viaja lo que cambió');
+  aj = conCambio(aj, { nuevo: { ejercicio: 'Zancadas', series: 2 }, id: 'n1', esNuevo: true });
+  aj = conCambio(aj, { id: 'b', quitar: true });
+  const d = aplicarAjustes(dia, aj);
+  assert.deepEqual(d.ejercicios.map((e) => e.ejercicio), ['Sentadilla', 'Zancadas']); assert.equal(d.ejercicios[0].series, 4); assert.ok(d.ejercicios[0].ajustado && d.ejercicios[1].ajustado);
+  assert.deepEqual(aplicarAjustes(d, aj).ejercicios.map((e) => e.id), ['a', 'n1'], 'aplicarlo dos veces da lo mismo');
+  assert.equal(aj.v, 3);
+  // volver a lo original borra el cambio
+  const aj2 = conCambio(aj, { base: dia.ejercicios[0], nuevo: dia.ejercicios[0], id: 'a' }); assert.equal(aj2.ejercicios.a, undefined);
+  // quitar uno agregado en vivo lo saca de los nuevos
+  assert.equal(conCambio(aj, { id: 'n1', quitar: true }).nuevos.length, 0);
+  assert.deepEqual(diferencia({ series: 3, nota: '' }, { series: 3, nota: 'Pausa' }), { nota: 'Pausa' });
+});
+await t('ajustes en vivo: lo hecho o escrito a mano se queda, lo demás toma lo nuevo', async () => {
+  const viejas = [{ peso: '80', reps: '8', hecha: true }, { peso: '80', reps: '8', tocada: true }, { peso: '80', reps: '8' }];
+  const nuevas = [{ peso: '85', reps: '6' }, { peso: '85', reps: '6' }, { peso: '85', reps: '6' }, { peso: '85', reps: '6' }];
+  const f = fusionarFilas(viejas, nuevas);
+  assert.equal(f.length, 4); assert.equal(f[0].peso, '80'); assert.equal(f[1].peso, '80'); assert.equal(f[2].peso, '85'); assert.equal(f[3].peso, '85');
+  assert.equal(fusionarFilas([{ hecha: true, peso: '1' }, { peso: '2' }, { peso: '3' }], [{ peso: '9' }]).length, 1 + 0, 'menos series: se van las que no se hicieron');
+  assert.notEqual(firmaEj({ series: 3 }), firmaEj({ series: 4 })); assert.equal(firmaEj({ series: 3, nota: 'x' }), firmaEj({ series: 3, nota: 'y' }), 'la nota no rearma filas');
+  assert.ok(cambioDeEjercicio({ ejercicio: 'Sentadilla' }, { ejercicio: 'Prensa' })); assert.ok(!cambioDeEjercicio({ ejercicio: 'Prensa ' }, { ejercicio: 'prensa' }));
+});
 console.log(`\n${ok} pruebas OK`);

@@ -17,6 +17,7 @@ import { TECNICAS, tecnicaDe, filasUnilaterales, filasBilaterales, numeroFila, L
 import { ajusteSugerido, aproximarPeso, pasoEquipo, PASOS_EQUIPO, PASO_MAX, nuevasSubs, pesosSubs, progresoEjercicio, progresoSerie, subDe, subsParaGuardar, textoPct, volSerie } from '../lib/progreso.js';
 import { esquemaDe, armarFilas, recalcular, cambiarEsquema, filasMasSerie, filasMenosSerie, etiquetaFila, previaFila, analizarFila, analizarEjercicio, textoEsquema, esAprox, ROLES, nombreEsquema, esquemaInfo, filaPositiva, ejercicioPositivo } from '../lib/esquemas.js';
 import ConfigEsquema from './Esquema.jsx';
+import { aplicarAjustes, firmaEj, fusionarFilas, cambioDeEjercicio } from '../lib/vivo.js';
 
 // ---------- conversor kg ⇄ lb ----------
 const LB = 2.20462;
@@ -172,10 +173,15 @@ function TipoSerie({ tec, fila, n, onPoner, onCerrar }) {
   );
 }
 
-export default function Entrenamiento({ programa, dia, historial, quien, claveBorrador, onGuardar, onSalir, onProgreso, modo = 'atleta', sinCodigo = false, sexo = '', esquemaBase = null }) {
+export default function Entrenamiento({ programa, dia: dia0, historial, quien, claveBorrador, onGuardar, onSalir, onProgreso, modo = 'atleta', sinCodigo = false, sexo = '', esquemaBase = null, ajustes = null }) {
   const avisar = useAviso();
   const guardado = useMemo(() => leer(claveBorrador), [claveBorrador]);
+  // el día con los ajustes que el coach hizo en vivo (cambiar ejercicio, series, carga sugerida…)
+  const dia = useMemo(() => aplicarAjustes(dia0, ajustes && (!ajustes.diaId || ajustes.diaId === dia0.id) ? ajustes : null), [dia0, ajustes]);
   const [reg, setReg] = useState(() => guardado?.reg || preparar(dia, historial, esquemaBase));
+  // huella de cada ejercicio con la que se armaron sus filas: si el coach la cambia, se rearman las que no se tocaron
+  const firmas = useRef(guardado?.firmas || Object.fromEntries((guardado?.reg ? dia0 : dia).ejercicios?.map((e) => [e.id, firmaEj(e)]) || []));
+  const diaAntes = useRef(guardado?.reg ? dia0 : dia);
   // forma de las series de cada ejercicio: la del programa, o la que se eligió hoy
   const [esq, setEsq] = useState(() => guardado?.esq || {}); const [hojaEsq, setHojaEsq] = useState(null);
   const cfgDe = (ej) => (ej ? esq[ej.id] || esquemaDe(ej, esquemaBase) : null);
@@ -191,20 +197,33 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
   const [cierre, setCierre] = useState(false); const [fin, setFin] = useState(null); const [guardando, setGuardando] = useState(false); const [compartir, setCompartir] = useState(false);
   const retomado = useRef(!!guardado?.reg);
 
-  useEffect(() => { if (!fin) escribir(claveBorrador, { reg, notas, inicio, fecha, esq, t: Date.now() }); }, [reg, notas, fecha, fin, claveBorrador, inicio, esq]);
+  useEffect(() => { if (!fin) escribir(claveBorrador, { reg, notas, inicio, fecha, esq, firmas: firmas.current, t: Date.now() }); }, [reg, notas, fecha, fin, claveBorrador, inicio, esq]);
+  // llegan ajustes del coach: se rearman las filas de lo que cambió, sin perder lo hecho ni lo escrito a mano
+  useEffect(() => {
+    if (fin) return;
+    const antes = Object.fromEntries((diaAntes.current?.ejercicios || []).map((e) => [e.id, e])); const cambiados = [];
+    const n = {}; (dia.ejercicios || []).forEach((ej) => { const f = firmaEj(ej); if (firmas.current[ej.id] === f) return;
+      n[ej.id] = { ej, nuevo: !antes[ej.id], otro: cambioDeEjercicio(antes[ej.id], ej) }; firmas.current[ej.id] = f; cambiados.push(ej.ejercicio); });
+    diaAntes.current = dia;
+    if (!cambiados.length) return;
+    setReg((r) => { const o = { ...r }; Object.entries(n).forEach(([id, x]) => { const nuevas = armarFilas(conPaso(x.ej, pasos), historial, esquemaDe(x.ej, esquemaBase));
+      o[id] = x.nuevo || x.otro || !r[id] ? nuevas : fusionarFilas(r[id], nuevas); }); return o; });
+    setEsq((m) => { const o = { ...m }; Object.keys(n).forEach((id) => { delete o[id]; }); return o; });
+    if (atleta) { avisar(`Tu coach ajustó tu rutina: ${cambiados.join(', ')}`); navigator.vibrate?.([60, 40, 60]); }
+  }, [dia]); // eslint-disable-line
   useEffect(() => { if (retomado.current) avisar('Sigues donde lo dejaste'); }, [avisar]);
   // en vivo: el coach ve el avance (se manda unos segundos después de cada cambio)
   useEffect(() => {
     if (!onProgreso || fin) return;
     const t = setTimeout(() => {
       const ejs0 = dia.ejercicios || [];
-      onProgreso({ programa: programa?.nombre || '', programaId: programa?.id || null, dia: dia.nombre, inicio: new Date(inicio).toISOString(),
+      onProgreso({ programa: programa?.nombre || '', programaId: programa?.id || null, dia: dia.nombre, diaId: dia.id || null, ajustesV: ajustes?.v || 0, inicio: new Date(inicio).toISOString(),
         hechas: ejs0.reduce((n, e) => n + (reg[e.id] || []).filter((x) => x.hecha).length, 0), total: ejs0.reduce((n, e) => n + (reg[e.id] || []).length, 0),
-        ejercicios: ejs0.map((e) => ({ ejercicio: e.ejercicio, grupo: e.grupo, tipo: e.tipo, objetivo: `${e.series} × ${esTiempo(e) ? `${e.segundos} s` : `${e.repMin}–${e.repMax}`}${cfgDe(e) ? ` · ${nombreEsquema(cfgDe(e))}` : ''}`, carga: textoSugerencia(e), nota: notas[e.ejercicio] || '',
+        ejercicios: ejs0.map((e) => ({ id: e.id, ...(e.ajustado ? { ajustado: true } : {}), ejercicio: e.ejercicio, grupo: e.grupo, tipo: e.tipo, objetivo: `${e.series} × ${esTiempo(e) ? `${e.segundos} s` : `${e.repMin}–${e.repMax}`}${cfgDe(e) ? ` · ${nombreEsquema(cfgDe(e))}` : ''}`, carga: textoSugerencia(e), nota: notas[e.ejercicio] || '',
           series: (reg[e.id] || []).map((x) => ({ peso: x.peso, reps: x.reps, seg: x.seg, rpe: x.rpe, hecha: !!x.hecha, ...(x.lado ? { lado: x.lado } : {}), ...(esAprox(x) ? { aprox: true } : {}), ...(x.rol ? { rol: x.rol } : {}), ...(x.tecnica ? { tecnica: x.tecnica } : {}), ...(x.subs?.length ? { subs: subsParaGuardar(x.peso, x.subs) } : {}) })) })) });
     }, 2500);
     return () => clearTimeout(t);
-  }, [reg, notas, fin]); // eslint-disable-line
+  }, [reg, notas, fin, dia]); // eslint-disable-line
   useEffect(() => {
     if (!finAt) return; const i = setInterval(() => { tick((x) => x + 1); if (Date.now() >= finAt) { setFinAt(0); navigator.vibrate?.([140, 70, 140]); } }, 250);
     return () => clearInterval(i);
@@ -343,7 +362,7 @@ export default function Entrenamiento({ programa, dia, historial, quien, claveBo
         return (
           <article className={`ent ${ae?.record || pe?.vsRecord > 0 ? 'pr' : ''}`} key={ej.id} style={{ '--grupo': colorGrupo(ej.grupo) }}>
             <div className="ent-cab">
-              <h3>{ej.ejercicio}<small className="muted">{ej.grupo} · {ej.series} series · {T ? `${ej.segundos} s` : `${ej.repMin}–${ej.repMax} reps`} · RPE {fmt(ej.rpe, 1)} · descanso {ej.descanso ?? 90} s</small></h3>
+              <h3>{ej.ejercicio}{ej.ajustado && <span className="ajustado">Ajustado por tu coach</span>}<small className="muted">{ej.grupo} · {ej.series} series · {T ? `${ej.segundos} s` : `${ej.repMin}–${ej.repMax} reps`} · RPE {fmt(ej.rpe, 1)} · descanso {ej.descanso ?? 90} s</small></h3>
             </div>
             <div className="ent-cuerpo">
               {yt && <VideoCompacto id={yt} titulo={ej.ejercicio} />}

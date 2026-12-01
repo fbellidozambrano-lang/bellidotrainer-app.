@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Barra, Ico, ir, Placa } from '../ui/kit.jsx';
+import { Barra, Hoja, Ico, ir, Placa, useAviso } from '../ui/kit.jsx';
 import MarcaSerie from '../shared/MarcaSerie.jsx';
-import { fmt, primerNombre, nSeg, hoy } from '../lib/util.js';
-import { progresoEjercicio, textoPct } from '../lib/progreso.js';
+import { Sobrecarga } from '../shared/Cockpit.jsx';
+import { HojaEjercicio } from './Editor.jsx';
+import { fmt, fCorta, primerNombre, nSeg, hoy, normEj, records, mejorSerie, seriesPrevias, uuid } from '../lib/util.js';
+import { progresoEjercicio } from '../lib/progreso.js';
+import { mismoNombre } from '../lib/nombres.js';
+import { baseDe, conEsquema } from '../lib/esquemas.js';
+import { aplicarAjustes, conCambio, cambioDeEjercicio } from '../lib/vivo.js';
 
 const H4 = 4 * 36e5;
 const hora = (t) => new Date(t).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' });
@@ -10,18 +15,83 @@ const hace = (t) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(
 export const activos = (vivo) => vivo.filter((v) => v.abierto && !v.usado && Date.now() - Date.parse(v.abierto) < H4);
 const deHoy = (t) => t && new Date(t).toDateString() === new Date().toDateString();
 
-// el coach ve el progreso de cada ejercicio, también cuando baja (el asesorado solo ve lo positivo)
-function ProgresoVivo({ e, historial }) {
-  const T = e.tipo === 'tiempo'; const filas = e.series.filter((x) => x.aprox !== true && x.hecha);
-  const p = filas.length ? progresoEjercicio(filas, historial, e.ejercicio, T) : null; if (!p || (p.vsAntes == null && !(p.vsRecord > 0))) return null;
-  const cls = p.vsRecord > 0 ? 'record' : p.vsAntes > 0.05 ? 'sube' : p.vsAntes < -0.05 ? 'baja' : '';
-  return <p className={`vivo-prog ${cls}`}>{p.vsRecord > 0 ? `Récord: ${textoPct(p.vsRecord, 1)} sobre su mejor marca` : `${p.vsAntes > 0.05 ? '▲' : p.vsAntes < -0.05 ? '▼' : '='} ${textoPct(p.vsAntes, 1)} ${T ? 'en tiempo' : 'de fuerza'} vs. la vez pasada`}{cls === 'baja' ? ' · solo lo ves tú' : ''}</p>;
+// el día del programa que está entrenando (para saber cómo era cada ejercicio antes de ajustarlo)
+function diaDe(pr, programas) {
+  const p = programas.find((x) => x.id === pr?.programaId); if (!p) return { p: null, d: null };
+  return { p, d: p.dias.find((x) => x.id === pr.diaId) || p.dias.find((x) => mismoNombre(x.nombre, pr.dia)) || null };
 }
 
-function Tarjeta({ v, a, abierta, onToggle, historial = [] }) {
+// lo que tenía y lo que lleva hoy en un ejercicio: series de hoy, la vez pasada, marcas y progreso (también cuando baja)
+function EjVivo({ e, historial, onAjustar }) {
+  const T = e.tipo === 'tiempo'; const hechas = e.series.filter((x) => x.hecha).length;
+  const prev = seriesPrevias(historial, e.ejercicio); const rec = records(historial, e.ejercicio); const mejor = T ? null : mejorSerie(historial, e.ejercicio);
+  const filas = e.series.filter((x) => x.aprox !== true && x.hecha);
+  const pg = filas.length ? progresoEjercicio(filas, historial, e.ejercicio, T) : null; const hayPg = pg && (pg.vsAntes != null || pg.vsRecord > 0);
+  return (
+    <div className={`vivo-ej ${hechas && hechas === e.series.length ? 'listo' : ''}`}>
+      <div className="vivo-ej-cab">
+        <div className="vivo-ej-t"><strong>{e.ejercicio}</strong>{e.ajustado && <em className="ajustado">Ajustado</em>}
+          <span>{e.objetivo}{e.carga ? ` · ${e.carga}` : ''} · <b className="num">{hechas}/{e.series.length}</b></span></div>
+        {onAjustar && <button className="btn chico vivo-aj" onClick={onAjustar} aria-label={`Ajustar ${e.ejercicio}`}><Ico n="lapiz" s={15} />Ajustar</button>}
+      </div>
+      <p className="tlm vivo-l">Hoy</p>
+      <div className="previa">{e.series.map((x, k) => <span key={k} className={x.hecha ? 'hecha' : 'pend'}><b>{T ? `${fmt(nSeg(x.seg))}s` : fmt(nSeg(x.peso), 1)}</b>{!T && <> × {x.reps || '—'}</>}{x.rpe ? <i> @{x.rpe}</i> : null}<MarcaSerie x={x} /></span>)}</div>
+      {prev ? <>
+        <p className="tlm vivo-l">La vez pasada · {fCorta(prev.fecha)}</p>
+        <div className="previa antes">{prev.series.map((x, i) => <span key={i}><b>{x.seg ? `${x.seg}s` : fmt(x.peso, 1)}</b>{!x.seg && <> × {x.reps}</>}{x.rpe ? <i> @{fmt(x.rpe, 1)}</i> : null}<MarcaSerie x={x} /></span>)}</div>
+      </> : <p className="tlm vivo-l">Primera vez con este ejercicio</p>}
+      {T ? (rec.maxSeg > 0 && <div className="marcas"><div><span>Mejor tiempo</span><b className="num">{fmt(rec.maxSeg)}<small> s</small></b></div></div>)
+        : mejor && <div className="marcas">
+          <div><span>Mejor serie</span><b className="num">{fmt(mejor.peso, 1)}<small> kg</small> × {mejor.reps}</b><em>{fCorta(mejor.fecha)}</em></div>
+          <div><span>Mayor peso</span><b className="num">{fmt(rec.maxPeso, 1)}<small> kg</small></b></div>
+          <div><span>1RM estimado</span><b className="num">{fmt(rec.maxE1, 1)}<small> kg</small></b></div>
+        </div>}
+      {hayPg && <div className={`prog-ej vivo-prog ${pg.vsRecord > 0 ? 'record' : pg.vsAntes > 0.05 ? 'sube' : pg.vsAntes < -0.05 ? 'baja' : ''}`}>
+        <Sobrecarga pct={pg.vsRecord > 0 ? pg.vsRecord : pg.vsAntes} record={pg.vsRecord > 0} titulo={T ? 'Tiempo vs. sesión anterior' : 'Fuerza vs. sesión anterior'}
+          detalle={pg.vsAntes < -0.05 ? 'Bajó frente a la vez pasada · solo lo ves tú' : null} /></div>}
+      {e.nota && <p className="guia">“{e.nota}”</p>}
+    </div>
+  );
+}
+
+function Tarjeta({ v, a, abierta, onToggle, historial = [], datos, store, acc, recargar }) {
+  const avisar = useAviso();
   const pr = v.progreso; const pct = pr?.total ? Math.round((pr.hechas / pr.total) * 100) : 0;
   const min = Math.round((Date.now() - Date.parse(v.abierto)) / 60000);
   const quieto = v.progresoAt && Date.now() - Date.parse(v.progresoAt) > 20 * 60000;
+  const { p, d } = diaDe(pr, datos.programas); const diaHoy = d && aplicarAjustes(d, v.ajustes);
+  const [hoja, setHoja] = useState(null); // { id, e, nuevo, hechas }
+  const [donde, setDonde] = useState(null); // cambio esperando: ¿solo hoy o también en su rutina?
+  const [ocupado, setOcupado] = useState(false);
+  const enviados = v.ajustes?.v || 0; const recibidos = pr?.ajustesV || 0;
+  const sugerencias = [...new Set([...(datos.biblioteca || []).map((b) => b.nombre), ...datos.programas.flatMap((x) => x.dias.flatMap((y) => (y.ejercicios || []).map((z) => z.ejercicio)))])].sort();
+  const puede = !!(pr && diaHoy && pr.ejercicios?.every((e) => e.id));
+
+  async function aplicar({ id, nuevo, quitar, esNuevo, rutina }) {
+    setOcupado(true);
+    try {
+      const baseEj = d.ejercicios.find((x) => x.id === id); const antes = diaHoy.ejercicios.find((x) => x.id === id);
+      const hechas = pr.ejercicios.find((x) => x.id === id)?.series.filter((x) => x.hecha).length || 0;
+      const norm = (x) => normEj(conEsquema(x, baseDe(a))); let aj; let extra = null;
+      // cambió el ejercicio por otro con series ya hechas: lo hecho queda en el anterior y el nuevo sigue con lo que falta
+      if (!quitar && !esNuevo && hechas > 0 && cambioDeEjercicio(antes, nuevo)) {
+        aj = conCambio(v.ajustes, { base: norm(baseEj || antes), nuevo: { ...norm(antes), series: hechas }, id });
+        extra = { ...nuevo, id: uuid(), series: Math.max(1, (Number(nuevo.series) || 1) - hechas) };
+        aj = conCambio(aj, { nuevo: extra, id: extra.id, esNuevo: true });
+      } else aj = conCambio(v.ajustes, { base: baseEj ? norm(baseEj) : null, nuevo, id, quitar, esNuevo: esNuevo || !baseEj });
+      aj.diaId = d.id;
+      await store.ajustarVivo(v.id, aj);
+      if (rutina) { // también queda en su programa para las próximas veces
+        const ejs = (d.ejercicios || []).filter((x) => !(quitar && x.id === id)).map((x) => (x.id === id && !quitar ? { ...x, ...nuevo, id: x.id } : x));
+        const conNuevo = esNuevo || (!baseEj && !quitar) ? [...ejs, { ...nuevo, id }] : ejs;
+        await acc.guardarPrograma({ ...p, dias: p.dias.map((x) => (x.id === d.id ? { ...x, ejercicios: conNuevo } : x)) });
+      }
+      avisar(extra ? `Lo hecho queda en ${antes.ejercicio}; sigue con ${nuevo.ejercicio}` : quitar ? 'Ejercicio quitado de su entreno' : esNuevo ? `${nuevo.ejercicio} agregado a su entreno` : `${nuevo.ejercicio} ajustado`);
+      recargar();
+    } catch (e) { avisar(e.message || 'No se pudo enviar el cambio', 'error'); }
+    setOcupado(false); setDonde(null);
+  }
+
   return (
     <div className="vivo">
       <button className="vivo-cab" onClick={onToggle}>
@@ -32,19 +102,30 @@ function Tarjeta({ v, a, abierta, onToggle, historial = [] }) {
       </button>
       <div className="vivo-barra"><i style={{ width: `${pct}%` }} /></div>
       <p className="vivo-pie"><span className={`punto-vivo ${quieto ? 'quieto' : ''}`} />Empezó {hora(v.abierto)} · {min} min{v.progresoAt ? ` · actualizado ${hace(v.progresoAt)}` : ''}</p>
-      {abierta && pr && <div className="vivo-ejs">{pr.ejercicios.map((e, i) => { const hechas = e.series.filter((x) => x.hecha).length;
-        return <div key={i} className={`vivo-ej ${hechas && hechas === e.series.length ? 'listo' : ''}`}>
-          <div className="vivo-ej-t"><strong>{e.ejercicio}</strong><span>{e.objetivo}{e.carga ? ` · ${e.carga}` : ''} · {hechas}/{e.series.length}</span></div>
-          <div className="previa">{e.series.map((x, k) => <span key={k} className={x.hecha ? 'hecha' : 'pend'}><b>{e.tipo === 'tiempo' ? `${fmt(nSeg(x.seg))}s` : fmt(nSeg(x.peso), 1)}</b>{e.tipo !== 'tiempo' && <> × {x.reps || '—'}</>}{x.rpe ? <i> @{x.rpe}</i> : null}<MarcaSerie x={x} /></span>)}</div>
-          <ProgresoVivo e={e} historial={historial} />
-          {e.nota && <p className="guia">“{e.nota}”</p>}
-        </div>; })}</div>}
+      {abierta && enviados > 0 && <p className={`vivo-sync ${recibidos >= enviados ? 'ok' : ''}`}><Ico n={recibidos >= enviados ? 'check' : 'nube'} s={15} />
+        {recibidos >= enviados ? 'Tus cambios ya están en su teléfono' : 'Cambios enviados · le llegan en unos segundos'}</p>}
+      {abierta && pr && <div className="vivo-ejs">{pr.ejercicios.map((e, i) => <EjVivo key={e.id || i} e={e} historial={historial}
+        onAjustar={puede ? () => { const ej = diaHoy.ejercicios.find((x) => x.id === e.id); if (ej) setHoja({ id: e.id, e: ej, hechas: e.series.filter((x) => x.hecha).length }); } : null} />)}
+        {puede ? <button className="btn full vivo-mas" onClick={() => setHoja({ id: uuid(), e: { series: 3, repMin: 8, repMax: 12, rpe: 8, descanso: 90 }, nuevo: true })}><Ico n="mas" s={17} />Agregar ejercicio a su entreno</button>
+          : pr && <p className="ayuda" style={{ marginTop: 10 }}>Para ajustar este entreno, {primerNombre(a?.nombre)} tiene que abrir la versión nueva de la app (basta con recargar su enlace).</p>}
+      </div>}
       {abierta && <button className="btn chico fant" onClick={() => ir('a', v.asesoradoId)}>Ver ficha de {primerNombre(a?.nombre)}<Ico n="chev" s={16} /></button>}
+
+      {hoja && <HojaEjercicio inicial={hoja.e} esNuevo={!!hoja.nuevo} sugerencias={sugerencias} biblioteca={datos.biblioteca || []} esquemaBase={baseDe(a)} onCerrar={() => setHoja(null)}
+        onBorrar={hoja.nuevo || hoja.hechas ? null : () => { setDonde({ id: hoja.id, nuevo: hoja.e, quitar: true }); setHoja(null); }}
+        onGuardar={(e) => { setDonde({ id: hoja.id, nuevo: { ...e, id: hoja.id }, esNuevo: !!hoja.nuevo }); setHoja(null); }} />}
+      {donde && <Hoja titulo={donde.quitar ? `¿Quitar ${donde.nuevo.ejercicio}?` : '¿Dónde va el cambio?'} onCerrar={() => setDonde(null)}>
+        <p className="muted" style={{ marginTop: -6, marginBottom: 14 }}>{primerNombre(a?.nombre)} lo ve en su teléfono en unos segundos, sin perder lo que ya anotó.{donde.quitar ? '' : ' Las series que ya hizo o escribió quedan igual; las demás toman los valores nuevos.'}</p>
+        <div className="donde">
+          <button className="btn full" disabled={ocupado} onClick={() => aplicar({ ...donde, rutina: false })}><Ico n="reloj" s={18} />Solo en este entreno</button>
+          <button className="btn oro full" disabled={ocupado} onClick={() => aplicar({ ...donde, rutina: true })}><Ico n="check" s={18} />{ocupado ? 'Enviando…' : 'En este entreno y en su rutina'}</button>
+        </div>
+      </Hoja>}
     </div>
   );
 }
 
-export default function EnVivo({ datos, vivo, recargar }) {
+export default function EnVivo({ datos, vivo, recargar, store, acc }) {
   const [abiertas, setAbiertas] = useState({}); const [, tick] = useState(0);
   useEffect(() => { recargar(); const i = setInterval(() => { recargar(); tick((x) => x + 1); }, 15000); return () => clearInterval(i); }, []); // eslint-disable-line
   const ases = (id) => datos.asesorados.find((x) => x.id === id);
@@ -55,8 +136,9 @@ export default function EnVivo({ datos, vivo, recargar }) {
     <div className="pantalla">
       <Barra volver={{ fn: () => ir(), texto: 'Equipo' }} titulo="" borde={false} />
       <section style={{ padding: '4px 0 16px' }}><h1 className="gigante">Entrenando ahora</h1>
-        <p className="sub">Lo que van registrando tus asesorados con la rutina abierta. Se actualiza solo.</p></section>
-      {ahora.length ? ahora.map((v) => <Tarjeta key={v.id} v={v} a={ases(v.asesoradoId)} historial={datos.sesiones.filter((s) => s.asesoradoId === v.asesoradoId && s.fecha < hoy())} abierta={abiertas[v.id] ?? ahora.length === 1} onToggle={() => setAbiertas((x) => ({ ...x, [v.id]: !(x[v.id] ?? ahora.length === 1) }))} />)
+        <p className="sub">Lo que van registrando tus asesorados con la rutina abierta. Se actualiza solo. Con <b>Ajustar</b> cambias el ejercicio, las series, la carga o la nota y le llega a su teléfono al momento.</p></section>
+      {ahora.length ? ahora.map((v) => <Tarjeta key={v.id} v={v} a={ases(v.asesoradoId)} datos={datos} store={store} acc={acc} recargar={recargar}
+        historial={datos.sesiones.filter((s) => s.asesoradoId === v.asesoradoId && s.fecha < hoy())} abierta={abiertas[v.id] ?? ahora.length === 1} onToggle={() => setAbiertas((x) => ({ ...x, [v.id]: !(x[v.id] ?? ahora.length === 1) }))} />)
         : <div className="vacio"><b>Nadie entrenando en este momento</b>Cuando un asesorado abra su rutina con el código, aparece aquí con cada serie que registre.</div>}
       {terminaron.length > 0 && <>
         <div className="sec"><h2>Terminaron hoy</h2><span>{terminaron.length}</span></div>

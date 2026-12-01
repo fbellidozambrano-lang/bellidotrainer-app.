@@ -96,8 +96,18 @@ export default function AtletaApp({ store, token, vista }) {
   const avisar = useAviso(); const ruta = useRuta();
   const kCache = `bt:at:${token}`, kCola = `bt:cola:${token}`;
   const [d, setD] = useState(() => leer(kCache)); const [estado, setEstado] = useState('cargando'); const [cola, setCola] = useState(() => leer(kCola) || []);
-  const bloquearAlSalir = useRef(false);
+  const bloquearAlSalir = useRef(false); const enviado = useRef(false);
   useProteger();
+  // ajustes que el coach hace en vivo al entreno abierto: se consultan cada pocos segundos mientras entrena
+  const kAj = `bt:aj:${token}`; const [ajustes, setAjustes] = useState(() => leer(kAj));
+  const entrenando = ruta[0] === 'e' && vista !== 'coach';
+  useEffect(() => {
+    if (!entrenando || !store.atletaAjustes) return undefined; let vivo = true;
+    const traer = async () => { if (document.visibilityState !== 'visible') return; try { const a = await store.atletaAjustes(token); if (!vivo) return;
+      setAjustes((x) => { if ((x?.v || 0) === (a?.v || 0) && (x?.at || '') === (a?.at || '')) return x; poner(kAj, a || null); return a || null; }); } catch { /* sin señal o base sin actualizar: sigue con lo que tiene */ } };
+    traer(); const i = setInterval(traer, 8000); document.addEventListener('visibilitychange', traer);
+    return () => { vivo = false; clearInterval(i); document.removeEventListener('visibilitychange', traer); };
+  }, [entrenando, store, token, kAj]);
 
   const cargar = useCallback(async () => {
     try { const r = await store.atletaCargar(token, { coach: vista === 'coach' }); if (!r) { setEstado('invalido'); return; }
@@ -126,6 +136,7 @@ export default function AtletaApp({ store, token, vista }) {
     // enviada: la rutina queda bloqueada (al tocar "Listo", para no tapar el resumen); con acceso libre sigue abierta
     const libreSiempre = !!d.acceso?.sinCodigo;
     bloquearAlSalir.current = !libreSiempre;
+    enviado.current = true;
     setD((x) => { const n = { ...x, sesiones: [ses, ...x.sesiones] }; poner(kCache, libreSiempre ? n : cerrado(n)); return n; });
     return { pendiente };
   }
@@ -138,7 +149,8 @@ export default function AtletaApp({ store, token, vista }) {
     setD((x) => { const n = { ...x, sesiones: [ses, ...x.sesiones] }; poner(kCache, x.acceso?.abierto ? n : cerrado(n)); return n; });
     return { pendiente };
   }
-  const salirEntreno = (p) => { if (bloquearAlSalir.current) { bloquearAlSalir.current = false; setD((x) => cerrado(x)); ir(); } else ir('p', p.id); };
+  const salirEntreno = (p) => { if (enviado.current) { enviado.current = false; poner(kAj, null); setAjustes(null); } // los ajustes eran de ese entreno
+    if (bloquearAlSalir.current) { bloquearAlSalir.current = false; setD((x) => cerrado(x)); ir(); } else ir('p', p.id); };
   async function abrir(codigo) {
     const r = await store.atletaAbrir(token, codigo);
     if (r?.ok) { await cargar(); avisar('Rutina abierta. ¡A entrenar!'); }
@@ -163,7 +175,7 @@ export default function AtletaApp({ store, token, vista }) {
     const p = ps.find((x) => x.id === r1); const dia = p?.dias.find((x) => x.id === r2);
     if (dia && !dia.ejercicios) return bloqueo;
     if (!dia) { setTimeout(() => ir('rutinas'), 0); return null; }
-    return <><Entrenamiento programa={p} dia={dia} historial={ses} quien={nom} claveBorrador={`bt:borrador:a:${token}:${p.id}:${dia.id}`} onGuardar={guardar} sinCodigo={!!d.acceso?.sinCodigo} sexo={d.asesorado.sexo || ''} esquemaBase={d.asesorado.esquema ? { esquema: d.asesorado.esquema, esq: d.asesorado.esq } : null} onSalir={() => salirEntreno(p)} onProgreso={vista === 'coach' ? null : (x) => { store.atletaProgreso(token, x).catch(() => {}); }} /></>;
+    return <><Entrenamiento programa={p} dia={dia} historial={ses} quien={nom} claveBorrador={`bt:borrador:a:${token}:${p.id}:${dia.id}`} onGuardar={guardar} sinCodigo={!!d.acceso?.sinCodigo} sexo={d.asesorado.sexo || ''} esquemaBase={d.asesorado.esquema ? { esquema: d.asesorado.esquema, esq: d.asesorado.esq } : null} ajustes={ajustes} onSalir={() => salirEntreno(p)} onProgreso={vista === 'coach' ? null : (x) => { store.atletaProgreso(token, x).catch(() => {}); }} /></>;
   }
   // ---------- en casa (no necesita código) ----------
   if (r0 === 'ce') {

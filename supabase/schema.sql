@@ -120,6 +120,9 @@ create index if not exists controles_ases_idx on public.controles (asesorado_id,
 -- En vivo: el asesorado con la rutina abierta va mandando su avance
 alter table public.permisos add column if not exists progreso jsonb;
 alter table public.permisos add column if not exists progreso_at timestamptz;
+-- Ajustes del coach al entreno en curso (cambiar ejercicio, series, carga…): el asesorado los recibe en vivo
+alter table public.permisos add column if not exists ajustes jsonb;
+alter table public.permisos add column if not exists ajustes_at timestamptz;
 
 create index if not exists permisos_ases_idx on public.permisos (asesorado_id, creado desc);
 
@@ -339,6 +342,23 @@ begin
                 order by abierto desc limit 1);
   return found;
 end $$;
+
+-- Ajustes que el coach hizo en vivo al entreno abierto (los lee el teléfono del asesorado cada pocos segundos)
+create or replace function public.atleta_ajustes(p_token text)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare a public.asesorados; r jsonb;
+begin
+  if p_token is null or length(p_token) < 16 then return null; end if;
+  select * into a from public.asesorados where token = p_token and not archivado;
+  if not found then return null; end if;
+  select ajustes into r from public.permisos
+   where asesorado_id = a.id and abierto is not null and usado is null and abierto > now() - interval '4 hours'
+   order by abierto desc limit 1;
+  return r;
+end $$;
+revoke all on function public.atleta_ajustes(text) from public;
+grant execute on function public.atleta_ajustes(text) to anon, authenticated;
 
 -- Entreno en casa: no necesita código (no muestra la rutina del gimnasio)
 create or replace function public.atleta_guardar_casa(p_token text, p_sesion jsonb)
