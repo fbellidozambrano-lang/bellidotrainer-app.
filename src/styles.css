@@ -1297,3 +1297,4 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opa
 .intens-p s{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:2px;background:var(--chalk);box-shadow:0 0 6px rgba(255,255,255,.5)}
 .intens-e{grid-column:1/-1;display:grid;grid-template-columns:40fr 30fr 30fr auto;font-size:9px;font-weight:600;letter-spacing:.06em;color:var(--tlm);margin-top:3px}
 .intens-e span:last-child{text-align:right}
+.resumen.uno{grid-template-columns:1fr}

@@ -58,7 +58,6 @@ export default function Inicio({ datos, acc, store, usuario, entrenando = [], re
   const activos = datos.asesorados.filter((a) => !a.archivado);
   const ultima = useMemo(() => { const m = {}; datos.sesiones.forEach((s) => { if (!m[s.asesoradoId] || s.fecha > m[s.asesoradoId]) m[s.asesoradoId] = s.fecha; }); return m; }, [datos.sesiones]);
   const semana = sesionesSemana(datos.sesiones);
-  const entrenaron = new Set(semana.map((s) => s.asesoradoId)).size;
   const recientes = [...datos.sesiones].filter((s) => s.origen === 'asesorado' && diasEntre(s.fecha, hoy()) <= 4).sort((a, b) => String(b.creado || b.fecha).localeCompare(String(a.creado || a.fecha))).slice(0, 8);
   const lista = activos.filter((a) => !q || a.nombre.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (ultima[b.id] || '').localeCompare(ultima[a.id] || '') || a.nombre.localeCompare(b.nombre));
   const nombreCoach = primerNombre(usuario?.user_metadata?.nombre || '') || 'coach';
@@ -75,9 +74,8 @@ export default function Inicio({ datos, acc, store, usuario, entrenando = [], re
         <p className="etq">{saludo()}, {nombreCoach}</p>
         <h1 className="gigante" style={{ marginTop: 6 }}>Tu equipo</h1>
       </section>
-      <div className="resumen dos">
-        <div><b className="num">{activos.length}</b><span>asesorados</span></div>
-        <div><b className="num">{entrenaron}</b><span>entrenaron esta semana</span></div>
+      <div className="resumen uno">
+        <div><b className="num">{activos.length}</b><span>{activos.length === 1 ? 'asesorado' : 'asesorados'}</span></div>
       </div>
       <button className={`envivo-b ${entrenando.length ? 'on' : ''}`} onClick={() => ir('envivo')}>
         <span className="punto-vivo" />
