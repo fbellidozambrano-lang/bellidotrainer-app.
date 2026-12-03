@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     assert not any(pb.locator('.set-prog').nth(i).inner_text().startswith('▼') for i in range(pb.locator('.set-prog').count())), 'el asesorado no ve lo que bajó'
     pb.scroll_into_view_if_needed(); shot(pg, '04_subseries', True)
     rm = pg.locator('article.ent', has_text='Remo con barra'); rm.locator('.hecho').first.click()
-    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(300); pg.locator('.hoja-acc .btn.oro').click(); pg.wait_for_timeout(1500)
+    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(1500)
     s = sorted(local(pg)['sesiones'], key=lambda x: x['fecha'] + x.get('creado', ''))[-1]
     pbs = [x for x in s['series'] if x['ejercicio'] == 'Press banca']
     print(json.dumps(pbs, ensure_ascii=False))

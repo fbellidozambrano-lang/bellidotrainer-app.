@@ -117,39 +117,50 @@ export default function AtletaApp({ store, token, vista }) {
     } catch { setEstado(leer(kCache) ? 'sinred' : 'error'); }
   }, [store, token, kCache, kCola, vista]);
 
+  const vaciando = useRef(false);
   const vaciarCola = useCallback(async () => {
-    const pend = leer(kCola) || []; if (!pend.length) return; const quedan = [];
-    for (const s of pend) { try { if (s.casa) { const { casa, ...x } = s; await store.atletaGuardarCasa(token, x); } else await store.atletaGuardarSesion(token, s); } catch { quedan.push(s); } }
-    poner(kCola, quedan.length ? quedan : null); setCola(quedan);
-    if (quedan.length < pend.length) avisar(pend.length - quedan.length === 1 ? 'Tu sesión pendiente ya le llegó a tu coach' : 'Tus sesiones pendientes ya le llegaron a tu coach');
+    const pend = leer(kCola) || []; if (!pend.length || vaciando.current) return; vaciando.current = true; const ok = new Set();
+    try {
+      for (const s of pend) { try { if (s.casa) { const { casa, ...x } = s; await store.atletaGuardarCasa(token, x); } else await store.atletaGuardarSesion(token, s); ok.add(s.id); } catch { /* se reintenta después */ } }
+    } finally { vaciando.current = false; }
+    // solo salen de la bandeja las que llegaron (si entró otra mientras tanto, se queda)
+    const quedan = (leer(kCola) || []).filter((x) => !ok.has(x.id)); poner(kCola, quedan.length ? quedan : null); setCola(quedan);
+    if (ok.size) avisar(ok.size === 1 ? 'Tu sesión pendiente ya le llegó a tu coach' : 'Tus sesiones pendientes ya le llegaron a tu coach');
   }, [store, token, kCola, avisar]);
 
   useEffect(() => { vaciarCola().then(cargar); const f = () => { if (document.visibilityState === 'visible') { vaciarCola(); } }; addEventListener('online', f); document.addEventListener('visibilitychange', f); return () => { removeEventListener('online', f); document.removeEventListener('visibilitychange', f); }; }, [cargar, vaciarCola]);
 
+  // mientras quede algo sin enviar, se reintenta cada 30 s
+  useEffect(() => { if (!cola.length) return undefined; const i = setInterval(vaciarCola, 30000); return () => clearInterval(i); }, [cola.length, vaciarCola]);
+  // la sesión entra primero a la bandeja de salida del teléfono y después se envía: si se corta la señal
+  // o se cierra la app a mitad del envío, no se pierde (el servidor no la duplica si llega dos veces)
+  const aBandeja = (s) => { const c = [...(leer(kCola) || []).filter((x) => x.id !== s.id), s]; poner(kCola, c); setCola(c); };
+  const deBandeja = (id) => { const c = (leer(kCola) || []).filter((x) => x.id !== id); poner(kCola, c.length ? c : null); setCola(c); };
+  const conTiempo = (pr, ms = 15000) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('la conexión está muy lenta')), ms))]);
+  const motivoDe = (e) => { const m = String(e?.message || ''); return /fetch|network|red|conexi|lenta|load failed/i.test(m) ? '' : m.replace(/\.$/, ''); };
+  async function enviarUna(s, fn) {
+    aBandeja(s); try { await conTiempo(fn()); deBandeja(s.id); return { pendiente: false }; } catch (e) { return { pendiente: true, motivo: motivoDe(e) }; }
+  }
   async function guardar(s0) {
     if (vista === 'coach') { avisar('Vista previa: esta sesión no se guarda'); return {}; }
     const s = { ...s0, permiso: d.acceso?.permiso || null };
     const ses = { ...s0, asesoradoId: d.asesorado.id, origen: 'asesorado', creado: new Date().toISOString() };
-    let pendiente = false;
-    try { await store.atletaGuardarSesion(token, s); }
-    catch { const c = [...(leer(kCola) || []), s]; poner(kCola, c); setCola(c); pendiente = true; }
+    const r = await enviarUna(s, () => store.atletaGuardarSesion(token, s));
     // enviada: la rutina queda bloqueada (al tocar "Listo", para no tapar el resumen); con acceso libre sigue abierta
     const libreSiempre = !!d.acceso?.sinCodigo;
     bloquearAlSalir.current = !libreSiempre;
     enviado.current = true;
     setD((x) => { const n = { ...x, sesiones: [ses, ...x.sesiones] }; poner(kCache, libreSiempre ? n : cerrado(n)); return n; });
-    return { pendiente };
+    return r;
   }
   async function guardarCasa(s0) {
     if (vista === 'coach') { avisar('Vista previa: esta sesión no se guarda'); return {}; }
     const ses = { ...s0, programaId: null, asesoradoId: d.asesorado.id, origen: 'casa', creado: new Date().toISOString() };
-    let pendiente = false;
-    try { await store.atletaGuardarCasa(token, s0); }
-    catch { const c = [...(leer(kCola) || []), { ...s0, casa: true }]; poner(kCola, c); setCola(c); pendiente = true; }
+    const r = await enviarUna({ ...s0, casa: true }, () => store.atletaGuardarCasa(token, s0)); const pendiente = r.pendiente;
     setD((x) => { const n = { ...x, sesiones: [ses, ...x.sesiones] }; poner(kCache, x.acceso?.abierto ? n : cerrado(n)); return n; });
-    return { pendiente };
+    return { pendiente, motivo: r.motivo };
   }
-  const salirEntreno = (p) => { if (enviado.current) { enviado.current = false; poner(kAj, null); setAjustes(null); } // los ajustes eran de ese entreno
+  const salirEntreno = (p) => { vaciarCola(); if (enviado.current) { enviado.current = false; poner(kAj, null); setAjustes(null); } // los ajustes eran de ese entreno
     if (bloquearAlSalir.current) { bloquearAlSalir.current = false; setD((x) => cerrado(x)); ir(); } else ir('p', p.id); };
   async function abrir(codigo) {
     const r = await store.atletaAbrir(token, codigo);

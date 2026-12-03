@@ -78,8 +78,7 @@ with sync_playwright() as pw:
     mil = pg.locator('article.ent', has_text='Press militar')
     mil.get_by_role('button', name='Separar D / I').click(); assert mil.locator('.set').count() == 6
     mil.get_by_role('button', name='D / I por separado').click(); assert mil.locator('.set').count() == 3
-    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(300)
-    pg.locator('.hoja-acc .btn.oro').click(); pg.wait_for_timeout(1500)
+    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(1800)
     # ---------- silueta ----------
     assert pg.locator('.mapa').count() == 1, 'debía salir la silueta'
     assert pg.locator('.mapa-sexo button.on').inner_text() == 'Mujer', 'la ficha dice femenino'

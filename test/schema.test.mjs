@@ -100,7 +100,10 @@ await t('en vivo: el asesorado manda su avance solo con la rutina abierta', asyn
 await t('el mismo código no se puede ingresar dos veces', async () => { assert.equal((await abrir(cod.codigo)).motivo, 'sin_codigo'); });
 const ses = { id: '33333333-3333-3333-3333-333333333333', fecha: new Date().toISOString().slice(0, 10), dia: 'Pierna', programa_nombre: 'Plan 3 días',
   minutos: 55, series: [{ ejercicio: 'Sentadilla', serie: 1, peso: 60, reps: 8, rpe: 8 }], notas: { Sentadilla: 'bien' } };
-await t('sesión sin código se rechaza', async () => { await falla(guardar({ ...ses, id: '55555555-5555-5555-5555-555555555555' })); });
+await t('si el teléfono quedó con otro permiso, vale el código que tiene abierto (y lo gasta)', async () => {
+  await guardar({ ...ses, permiso: '99999999-9999-9999-9999-999999999999' });
+  const r = await como(db, A, (tx) => tx.query(`select usado from permisos where id=$1`, [cod.id])); assert.ok(r.rows[0].usado, 'el código abierto quedó usado');
+});
 await t('asesorado guarda sesión con su código y reenviarla no duplica', async () => {
   await guardar({ ...ses, permiso: cod.id }); await guardar({ ...ses, permiso: cod.id });
   const r = await como(db, A, (tx) => tx.query(`select * from sesiones`));

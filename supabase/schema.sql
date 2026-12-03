@@ -410,11 +410,12 @@ begin
    where id = v_perm and asesorado_id = a.id and abierto is not null and usado is null
      and abierto > now() - interval '3 days';
   if not found then
-    if not a.sin_codigo then raise exception 'sesion sin codigo'; end if;
-    -- acceso libre: no pide código; cierra el entreno en vivo si había uno
+    -- el teléfono pudo quedar con otro permiso en memoria: vale el código que tenga abierto ahora
+    -- (con acceso libre no hace falta; igual cierra el entreno en vivo si había uno)
     update public.permisos set usado = now()
      where id = (select id from public.permisos where asesorado_id = a.id and abierto is not null and usado is null
                    and abierto > now() - interval '3 days' order by abierto desc limit 1);
+    if not found and not a.sin_codigo then raise exception 'sesion sin codigo'; end if;
   end if;
   insert into public.sesiones (id, coach_id, asesorado_id, programa_id, programa_nombre,
                                dia, fecha, minutos, series, notas, origen)

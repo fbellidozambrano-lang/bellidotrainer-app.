@@ -59,7 +59,6 @@ export default function Inicio({ datos, acc, store, usuario, entrenando = [], re
   const ultima = useMemo(() => { const m = {}; datos.sesiones.forEach((s) => { if (!m[s.asesoradoId] || s.fecha > m[s.asesoradoId]) m[s.asesoradoId] = s.fecha; }); return m; }, [datos.sesiones]);
   const semana = sesionesSemana(datos.sesiones);
   const entrenaron = new Set(semana.map((s) => s.asesoradoId)).size;
-  const inactivos = activos.filter((a) => !ultima[a.id] || diasEntre(ultima[a.id], hoy()) > 7).length;
   const recientes = [...datos.sesiones].filter((s) => s.origen === 'asesorado' && diasEntre(s.fecha, hoy()) <= 4).sort((a, b) => String(b.creado || b.fecha).localeCompare(String(a.creado || a.fecha))).slice(0, 8);
   const lista = activos.filter((a) => !q || a.nombre.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (ultima[b.id] || '').localeCompare(ultima[a.id] || '') || a.nombre.localeCompare(b.nombre));
   const nombreCoach = primerNombre(usuario?.user_metadata?.nombre || '') || 'coach';
@@ -76,10 +75,9 @@ export default function Inicio({ datos, acc, store, usuario, entrenando = [], re
         <p className="etq">{saludo()}, {nombreCoach}</p>
         <h1 className="gigante" style={{ marginTop: 6 }}>Tu equipo</h1>
       </section>
-      <div className="resumen">
+      <div className="resumen dos">
         <div><b className="num">{activos.length}</b><span>asesorados</span></div>
         <div><b className="num">{entrenaron}</b><span>entrenaron esta semana</span></div>
-        <div><b className="num" style={{ color: inactivos ? '#FF9E4D' : undefined }}>{inactivos}</b><span>más de 7 días sin entrenar</span></div>
       </div>
       <button className={`envivo-b ${entrenando.length ? 'on' : ''}`} onClick={() => ir('envivo')}>
         <span className="punto-vivo" />
@@ -109,10 +107,10 @@ export default function Inicio({ datos, acc, store, usuario, entrenando = [], re
       {activos.length > 4 && <div className="buscar"><Ico n="buscar" s={18} /><input className="in" placeholder="Buscar asesorado" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar asesorado" /></div>}
       <div className="sec"><h2>Asesorados</h2><span>{lista.length}</span></div>
       {activos.length === 0 ? <div className="vacio"><b>Empieza con tu primer asesorado</b>Crea su ficha, ármale sus programas de 2, 3 o 5 días y mándale su enlace. Si ya usabas la app anterior, importa tu respaldo en Ajustes.</div> :
-        <div className="lista">{lista.map((a) => { const u = ultima[a.id]; const n = new Set(semana.filter((s) => s.asesoradoId === a.id).map((s) => s.fecha + s.dia)).size; const frio = !u || diasEntre(u, hoy()) > 7;
+        <div className="lista">{lista.map((a) => { const u = ultima[a.id]; const n = new Set(semana.filter((s) => s.asesoradoId === a.id).map((s) => s.fecha + s.dia)).size;
           return <button key={a.id} className="item" onClick={() => ir('a', a.id)}>
             <Placa nombre={a.nombre} oro={n > 0} />
-            <div className="item-t"><strong>{a.nombre}</strong><span className={frio && u ? 'alerta' : ''}>{[a.objetivo, u ? `entrenó ${haceCuanto(u)}` : 'sin entrenos todavía'].filter(Boolean).join(' · ')}</span></div>
+            <div className="item-t"><strong>{a.nombre}</strong><span>{[a.objetivo, u ? `entrenó ${haceCuanto(u)}` : 'sin entrenos todavía'].filter(Boolean).join(' · ')}</span></div>
             <div className="item-d"><Semana n={n} chica /></div>
           </button>; })}</div>}
       <div className="flotante"><button className="btn oro xl full" onClick={() => setNuevo(true)}><Ico n="mas" />Nuevo asesorado</button></div>

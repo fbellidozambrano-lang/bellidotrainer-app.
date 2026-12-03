@@ -179,8 +179,7 @@ with sync_playwright() as p:
     assert '220,5' in at.locator('.conv input').nth(1).input_value(), 'conversor kg→lb'
     shot(at, '27_conversor')
     at.locator('.hoja .ico-b[aria-label]').first.click(); at.wait_for_timeout(200)
-    at.get_by_role('button', name='Enviar a Coach').click(); at.wait_for_timeout(200)
-    at.locator('.hoja-acc .btn.oro').click(); at.wait_for_timeout(700)
+    at.get_by_role('button', name='Enviar a Coach').click(); at.wait_for_timeout(900)  # se envía al tocarlo, sin confirmar
     shot(at, '25_fin')
     assert at.locator('.analogia').count() == 1, 'debía mostrar la analogía del peso movido'
     at.get_by_role('button', name='Listo').click(); at.wait_for_timeout(300)

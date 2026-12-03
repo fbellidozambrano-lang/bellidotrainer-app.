@@ -43,6 +43,8 @@ with sync_playwright() as pw:
     assert 'brian prueba' in t and 'la vez pasada' in t and 'mejor serie' in t and 'mayor peso' in t and '1rm estimado' in t, t[:900]
     ejSq = card.locator('.vivo-ej', has_text=re.compile('sentadilla', re.I)); ts = ejSq.inner_text()
     assert re.search(r'85\s*kg\s*×\s*6', ts) and '102' in ts, ts  # mejor serie 85 × 6 → 1RM estimado 102 kg; la vez pasada 80 × 8
+    it = ejSq.locator('.intens').inner_text(); assert 'INTENSIDAD' in it.upper() and '78' in it and 'sugerida 78%' in it, it  # 80 kg de un 1RM de 102 kg = 78,4 %
+    assert ejSq.locator('.pct-rm').count() >= 4, 'cada serie con su % del 1RM'
     shot(c, '01_coach_en_vivo', True)
 
     # ---------- ajustar: 4 series y 85 kg, solo para hoy ----------
@@ -92,8 +94,9 @@ with sync_playwright() as pw:
 
     # ---------- envía y todo queda en la sesión ----------
     art('Prensa 45°').locator('.hecho').first.click(); at.wait_for_timeout(200)
-    at.get_by_role('button', name=re.compile('Enviar a Coach')).last.click(); at.wait_for_timeout(300)
-    at.locator('.hoja .btn.oro').last.click(); at.wait_for_timeout(1200)
+    at.get_by_role('button', name=re.compile('Enviar a Coach')).last.click(); at.wait_for_timeout(1200)
+    assert at.get_by_role('button', name='Listo').count() == 1, 'muestra el resumen'
+    # ya está en la base sin tocar Listo
     s = [x for x in local(at)['sesiones'] if x['asesoradoId'] == a['id'] and x['fecha'] == hoy.isoformat()][0]
     nombres = [x['ejercicio'] for x in s['series']]
     assert nombres == ['Sentadilla', 'Prensa 45°'], nombres

@@ -61,6 +61,8 @@ function traducirError(e) {
   if (/sin_codigo/i.test(m)) return new Error('Para dejarlo sin código falta actualizar tu base: en Supabase → SQL Editor pega el archivo schema.sql completo y toca Run. Tus datos no se tocan.');
   if (/Could not find the '.*' column|column .* does not exist/i.test(m)) return new Error('Falta actualizar tu base: en Supabase → SQL Editor pega el archivo schema.sql completo y toca Run. Tus datos no se tocan.');
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return new Error('Sin conexión. Revisa tu señal e intenta de nuevo.');
+  if (/sesion sin codigo/i.test(m)) return new Error('tu rutina necesita un código nuevo de tu coach');
+  if (/fecha fuera de rango/i.test(m)) return new Error('la fecha del teléfono no es correcta');
   if (/Invalid login credentials/i.test(m)) return new Error('Correo o contraseña incorrectos.');
   if (/Email not confirmed/i.test(m)) return new Error('Falta confirmar tu correo: abre el enlace que te mandó Supabase.');
   if (/User already registered/i.test(m)) return new Error('Ese correo ya tiene cuenta. Entra con tu contraseña.');
@@ -228,8 +230,7 @@ export function crearStoreLocal() {
       mut((d) => { const a = d.asesorados.find((x) => x.token === token); if (!a) throw new Error('Enlace no válido'); if (d.sesiones.some((x) => x.id === s.id)) return;
         const v = (d.permisos || []).find((x) => x.id === s.permiso && x.asesoradoId === a.id && x.abierto && !x.usado && Date.now() - Date.parse(x.abierto) < 3 * 864e5);
         if (v) v.usado = ahora();
-        else if (a.sinCodigo) { const w = abiertoDe(d, a.id); if (w) w.usado = ahora(); }
-        else throw new Error('Esta sesión necesita un código de tu coach');
+        else { const w = abiertoDe(d, a.id); if (w) w.usado = ahora(); else if (!a.sinCodigo) throw new Error('Esta sesión necesita un código de tu coach'); }
         const { permiso, ...ses } = s; d.sesiones.push({ ...ses, asesoradoId: a.id, origen: 'asesorado', creado: ahora() }); });
       return true;
     },

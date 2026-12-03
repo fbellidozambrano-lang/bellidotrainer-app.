@@ -25,6 +25,12 @@ function diaDe(pr, programas) {
 function EjVivo({ e, historial, onAjustar }) {
   const T = e.tipo === 'tiempo'; const hechas = e.series.filter((x) => x.hecha).length;
   const prev = seriesPrevias(historial, e.ejercicio); const rec = records(historial, e.ejercicio); const mejor = T ? null : mejorSerie(historial, e.ejercicio);
+  // intensidad: peso de cada serie como % del 1RM estimado de sus entrenos anteriores
+  const rm = !T && rec.maxE1 > 0 ? rec.maxE1 : 0;
+  const pctDe = (p) => (rm && nSeg(p) > 0 ? Math.round((nSeg(p) / rm) * 100) : null);
+  const Pct = ({ p }) => { const v = pctDe(p); return v == null ? null : <em className={`pct-rm ${v >= 95 ? 'p4' : v >= 85 ? 'p3' : v >= 70 ? 'p2' : 'p1'}`}>{v}%</em>; };
+  const hoyPct = e.series.filter((x) => x.hecha || nSeg(x.peso) > 0).map((x) => pctDe(x.peso)).filter((x) => x != null);
+  const sugPct = pctDe(String(e.carga || '').replace(',', '.').match(/[\d.]+/)?.[0]);
   const filas = e.series.filter((x) => x.aprox !== true && x.hecha);
   const pg = filas.length ? progresoEjercicio(filas, historial, e.ejercicio, T) : null; const hayPg = pg && (pg.vsAntes != null || pg.vsRecord > 0);
   return (
@@ -35,10 +41,18 @@ function EjVivo({ e, historial, onAjustar }) {
         {onAjustar && <button className="btn chico vivo-aj" onClick={onAjustar} aria-label={`Ajustar ${e.ejercicio}`}><Ico n="lapiz" s={15} />Ajustar</button>}
       </div>
       <p className="tlm vivo-l">Hoy</p>
-      <div className="previa">{e.series.map((x, k) => <span key={k} className={x.hecha ? 'hecha' : 'pend'}><b>{T ? `${fmt(nSeg(x.seg))}s` : fmt(nSeg(x.peso), 1)}</b>{!T && <> × {x.reps || '—'}</>}{x.rpe ? <i> @{x.rpe}</i> : null}<MarcaSerie x={x} /></span>)}</div>
+      <div className="previa">{e.series.map((x, k) => <span key={k} className={x.hecha ? 'hecha' : 'pend'}><b>{T ? `${fmt(nSeg(x.seg))}s` : fmt(nSeg(x.peso), 1)}</b>{!T && <> × {x.reps || '—'}</>}{x.rpe ? <i> @{x.rpe}</i> : null}{!T && <Pct p={x.peso} />}<MarcaSerie x={x} /></span>)}</div>
+      {rm > 0 && hoyPct.length > 0 && <div className="intens">
+        <span className="tlm">Intensidad · % de su 1RM ({fmt(rm, 1)} kg)</span>
+        <b className="num">{Math.min(...hoyPct) === Math.max(...hoyPct) ? `${hoyPct[0]}` : `${Math.min(...hoyPct)}–${Math.max(...hoyPct)}`}<small>%</small></b>
+        {sugPct != null && <span className="intens-s">sugerida {sugPct}%</span>}
+        <div className="intens-p" aria-hidden="true"><i style={{ left: `${Math.max(0, Math.min(100, (Math.min(...hoyPct) - 50) * 2))}%`, right: `${100 - Math.max(0, Math.min(100, (Math.max(...hoyPct) - 50) * 2))}%` }} />
+          {sugPct != null && <s style={{ left: `${Math.max(0, Math.min(100, (sugPct - 50) * 2))}%` }} />}</div>
+        <div className="intens-e"><span>50 %</span><span>70</span><span>85</span><span>100 %</span></div>
+      </div>}
       {prev ? <>
         <p className="tlm vivo-l">La vez pasada · {fCorta(prev.fecha)}</p>
-        <div className="previa antes">{prev.series.map((x, i) => <span key={i}><b>{x.seg ? `${x.seg}s` : fmt(x.peso, 1)}</b>{!x.seg && <> × {x.reps}</>}{x.rpe ? <i> @{fmt(x.rpe, 1)}</i> : null}<MarcaSerie x={x} /></span>)}</div>
+        <div className="previa antes">{prev.series.map((x, i) => <span key={i}><b>{x.seg ? `${x.seg}s` : fmt(x.peso, 1)}</b>{!x.seg && <> × {x.reps}</>}{x.rpe ? <i> @{fmt(x.rpe, 1)}</i> : null}{!x.seg && <Pct p={x.peso} />}<MarcaSerie x={x} /></span>)}</div>
       </> : <p className="tlm vivo-l">Primera vez con este ejercicio</p>}
       {T ? (rec.maxSeg > 0 && <div className="marcas"><div><span>Mejor tiempo</span><b className="num">{fmt(rec.maxSeg)}<small> s</small></b></div></div>)
         : mejor && <div className="marcas">

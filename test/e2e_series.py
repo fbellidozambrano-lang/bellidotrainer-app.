@@ -99,7 +99,7 @@ with sync_playwright() as pw:
     pg.locator('.iso').get_by_role('button', name='Cancelar').click(); pg.wait_for_timeout(300)
     assert pg.locator('.iso').count() == 0 and 'ok' not in pl.locator('.set').nth(1).get_attribute('class')
 
-    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(300); pg.locator('.hoja-acc .btn.oro').click(); pg.wait_for_timeout(1500)
+    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(1500)
     s = sorted(local(pg)['sesiones'], key=lambda x: x['fecha'] + x.get('creado', ''))[-1]
     sqs = [x for x in s['series'] if x['ejercicio'] == 'Sentadilla']
     assert [x.get('rol') for x in sqs] == ['top', 'bo', 'bo'] and sqs[0]['aprox'] == [{'peso': 52.5, 'reps': 8}, {'peso': 79, 'reps': 4}], sqs

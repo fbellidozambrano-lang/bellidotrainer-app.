@@ -79,7 +79,7 @@ with sync_playwright() as pw:
     assert 'tope del rango 8–10 ✓' in t, t
     filas.nth(1).locator('input').nth(1).fill('12'); filas.nth(1).locator('.hecho').click(); pg.wait_for_timeout(300)
     jl.scroll_into_view_if_needed(); shot(pg, '04_series', True)
-    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(300); pg.locator('.hoja-acc .btn.oro').click(); pg.wait_for_timeout(1500)
+    pg.get_by_role('button', name='Enviar a Coach').click(); pg.wait_for_timeout(1500)
     s = sorted(local(pg)['sesiones'], key=lambda x: x['fecha'] + x.get('creado', ''))[-1]
     print(json.dumps(s['series'], ensure_ascii=False))
     assert [(x['peso'], x['reps']) for x in s['series']] == [(50, 10), (45, 12)], s['series']

@@ -47,9 +47,8 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(900)
     assert 'Entrenando ahora' in pg.inner_text('body'), 'el coach debía verlo entrenando'
     shot(pg, '04_hub_entrenando')
-    at.get_by_role('button', name='Enviar a Coach').click(); at.wait_for_timeout(300)
-    assert 'se bloquea' not in at.locator('.hoja').inner_text()
-    at.locator('.hoja-acc .btn.oro').click(); at.wait_for_timeout(800)
+    assert 'se bloquea' not in at.locator('.ayuda', has_text='Se envían').inner_text()
+    at.get_by_role('button', name='Enviar a Coach').click(); at.wait_for_timeout(1100)
     at.get_by_role('button', name='Listo').click(); at.wait_for_timeout(400)
     assert at.locator('.candado').count() == 0 and at.locator('.dia-card').count() > 0, 'tras enviar debía seguir abierta'
     shot(at, '05_atleta_sigue_abierta')

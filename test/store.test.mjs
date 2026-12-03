@@ -74,8 +74,9 @@ await t('el asesorado entra con su enlace, pide código, entrena y se bloquea (s
   assert.equal((await nube.atletaAbrir(ana.token, c.codigo)).ok, true);
   d = await nube.atletaCargar(ana.token); assert.equal(d.acceso.abierto, true); assert.ok(d.programas.some((p) => p.dias.some((x) => x.ejercicios?.length)));
   const s = { id: crypto.randomUUID(), asesoradoId: ana.id, programaId: d.programas[0].id, programaNombre: 'x', dia: 'Día 1', fecha: hoy(), minutos: 40, series: [{ ejercicio: 'Hip thrust', grupo: 'Glúteo', serie: 1, peso: 80, reps: 10, rpe: 8 }], notas: {}, permiso: d.acceso.permiso };
-  await assert.rejects(nube.atletaGuardarSesion(ana.token, { ...s, permiso: null }));
-  await nube.atletaGuardarSesion(ana.token, s); await nube.atletaGuardarSesion(ana.token, s);
+  await nube.atletaGuardarSesion(ana.token, { ...s, permiso: null }); // el teléfono perdió el permiso: vale el código abierto
+  await nube.atletaGuardarSesion(ana.token, s); // reenviarla no la duplica
+  await assert.rejects(nube.atletaGuardarSesion(ana.token, { ...s, id: crypto.randomUUID(), permiso: null }), /código/); // otra sesión sí pide código nuevo
   assert.equal((await nube.atletaCargar(ana.token)).acceso.abierto, false);
   assert.equal(await nube.atletaCargar('falso'.repeat(8)), null);
   await nube.auth.entrar('coach@bt.com', 'x');

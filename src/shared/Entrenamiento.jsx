@@ -324,7 +324,7 @@ export default function Entrenamiento({ programa, dia: dia0, historial, quien, c
       const volAntes = antes ? volumen(antes) : 0; const subeVol = volAntes > 0 && vol > volAntes * 1.03 ? Math.round((vol / volAntes - 1) * 100) : 0;
       const semanas = semanasSeguidas([...historial, { fecha: p.fecha }]);
       const resumen = resumenCompartir(p, historial, { dia: dia.nombre, programa: programa?.nombre || '' });
-      setFin({ series: new Set(p.series.map((x) => `${x.ejercicio}|${x.serie}`)).size, todas: p.series, vol, min: p.minutos, recs, subeVol, semanas, id: p.id, pendiente: r?.pendiente, analogia: analogia(vol, p.id), frase: MOTIVACION[Math.floor(Math.random() * MOTIVACION.length)], resumen }); pitar(LOGRO);
+      setFin({ series: new Set(p.series.map((x) => `${x.ejercicio}|${x.serie}`)).size, todas: p.series, vol, min: p.minutos, recs, subeVol, semanas, id: p.id, pendiente: r?.pendiente, motivo: r?.motivo || '', analogia: analogia(vol, p.id), frase: MOTIVACION[Math.floor(Math.random() * MOTIVACION.length)], resumen }); pitar(LOGRO);
     } catch (e) { avisar(e.message || 'No se pudo guardar', 'error'); }
     setGuardando(false); setCierre(false);
   }
@@ -341,7 +341,7 @@ export default function Entrenamiento({ programa, dia: dia0, historial, quien, c
       {fin.subeVol > 0 && <p className="aviso progreso"><Ico n="grafica" s={20} /><span><b>{fin.subeVol} % más volumen</b> que la última vez en este día.<small>{merito('volumen', fin.id)}</small></span></p>}
       {!fin.recs.length && !fin.subeVol && fin.semanas >= 3 && <p className="aviso progreso"><Ico n="check" s={20} /><span><b>{fin.semanas} semanas seguidas</b> entrenando.<small>{merito('constancia', fin.id)}</small></span></p>}
       <Suspense fallback={null}><MapaMuscular series={fin.todas} sexo={sexo} /></Suspense>
-      {fin.pendiente && <p className="aviso" style={{ width: '100%', textAlign: 'left', marginTop: 0, marginBottom: 18 }}><Ico n="nube" s={20} /><span>No hay señal ahora. La sesión quedó guardada en tu teléfono y <b>se envía sola</b> cuando vuelvas a tener conexión.</span></p>}
+      {fin.pendiente && <p className="aviso" style={{ width: '100%', textAlign: 'left', marginTop: 0, marginBottom: 18 }}><Ico n="nube" s={20} /><span>{fin.motivo ? <>Todavía no llegó a tu coach ({fin.motivo}). </> : 'No hay señal ahora. '}La sesión quedó guardada en tu teléfono y <b>se envía sola</b>: se reintenta cada 30 segundos y cuando vuelvas a tener conexión.</span></p>}
       <button className="btn xl full comp-abrir" onClick={() => setCompartir(true)}><Ico n="camara" s={22} />Comparte tu progreso</button>
       <button className="btn oro xl full" onClick={onSalir}>Listo</button>
     </div>
@@ -432,7 +432,8 @@ export default function Entrenamiento({ programa, dia: dia0, historial, quien, c
         );
       })}
 
-      <div style={{ marginTop: 22 }}><button className="btn oro xl full" onClick={() => setCierre(true)}>{atleta ? <><Ico n="subir" s={20} />Enviar a Coach</> : 'Terminar entreno'}</button></div>
+      <div style={{ marginTop: 22 }}><button className="btn oro xl full" disabled={guardando} onClick={() => (atleta ? terminar() : setCierre(true))}>{atleta ? (guardando ? 'Enviando…' : <><Ico n="subir" s={20} />Enviar a Coach</>) : 'Terminar entreno'}</button>
+        {atleta && <p className="ayuda" style={{ textAlign: 'center', marginTop: 8 }}>Se envían las series que marcaste con ✓ o escribiste a mano{sinCodigo ? '' : '; la rutina se bloquea hasta tu próximo código'}.</p>}</div>
 
       {iso && (() => { const ej = ejDe(iso.id); const t = (Date.now() - iso.desde) / 1000; const previo = t < 0; const seg = Math.max(0, Math.floor(t)); const listo = seg >= iso.meta;
         return <div className={`iso ${listo ? 'listo' : ''}`} role="timer" aria-live="polite">
