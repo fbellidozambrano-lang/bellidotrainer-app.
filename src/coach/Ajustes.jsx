@@ -4,9 +4,8 @@ import { interpretar, desdeRespaldoViejo, desdeSesionSuelta, desdeExportV9, desd
 import { leerConfig, guardarConfigLocal } from '../data/store.js';
 import { fLarga, hoy, primerNombre, diasParaVencer } from '../lib/util.js';
 import { Cobro } from './Inicio.jsx';
-import { HojaPlan, NOMBRE_PLAN, estadoPlan } from './Plan.jsx';
 
-export const VERSION = 'v9.30 · diciembre 2026';
+export const VERSION = 'v9.31 · diciembre 2026';
 
 function Importar({ archivo, datos, acc, usuario, onCerrar }) {
   const avisar = useAviso(); const salt = (usuario?.id || 'local') + ':';
@@ -47,8 +46,7 @@ function Importar({ archivo, datos, acc, usuario, onCerrar }) {
   );
 }
 
-export default function Ajustes({ store, datos, acc, usuario, cuenta, onCuenta }) {
-  const [verPlan, setVerPlan] = useState(false);
+export default function Ajustes({ store, datos, acc, usuario }) {
   const avisar = useAviso(); const ref = useRef(); const cfg = leerConfig();
   const [archivo, setArchivo] = useState(null); const [url, setUrl] = useState(cfg.url); const [key, setKey] = useState(cfg.key);
   const archivados = datos.asesorados.filter((a) => a.archivado);
@@ -63,14 +61,6 @@ export default function Ajustes({ store, datos, acc, usuario, cuenta, onCuenta }
   return (
     <div className="pantalla">
       <Barra volver={{ fn: () => ir(), texto: 'Equipo' }} titulo="Ajustes" />
-
-      {cuenta && <>
-        <div className="sec"><h2>Tu plan</h2><span>{NOMBRE_PLAN[cuenta.plan] || cuenta.plan}</span></div>
-        <button className="item" style={{ borderTop: '1px solid var(--line)' }} onClick={() => setVerPlan(true)}><Ico n="usuario" /><div className="item-t"><strong>Plan, pagos y perfil</strong>
-          <span>{datos.asesorados.filter((a) => !a.archivado).length}{cuenta.limite != null ? ` de ${cuenta.limite}` : ''} asesorados · {cuenta.vence ? `${estadoPlan(cuenta)?.k === 'vencido' ? 'venció' : 'hasta'} el ${fLarga(cuenta.vence)}` : 'sin vencimiento'}</span></div><Ico n="chev" s={18} /></button>
-        {cuenta.admin && <button className="item" onClick={() => ir('admin')}><Ico n="llave" /><div className="item-t"><strong>Plataforma</strong><span>Entrenadores, planes, pagos y precios</span></div><Ico n="chev" s={18} /></button>}
-      </>}
-      {verPlan && cuenta && <HojaPlan cuenta={cuenta} activos={datos.asesorados.filter((a) => !a.archivado).length} usuario={usuario} store={store} onCuenta={onCuenta} onCerrar={() => setVerPlan(false)} />}
 
       <div className="sec"><h2>Conexión</h2><span>{store.modo === 'nube' ? 'en línea' : 'modo local'}</span></div>
       {store.modo === 'nube' ? <div className="tarj">
@@ -108,7 +98,7 @@ export default function Ajustes({ store, datos, acc, usuario, cuenta, onCuenta }
       {archivados.length > 0 && <>
         <div className="sec"><h2>Archivados</h2><span>{archivados.length}</span></div>
         <div className="lista">{archivados.map((a) => <div key={a.id} className="item"><div className="item-t"><strong>{a.nombre}</strong><span>Su enlace está pausado</span></div>
-          <button className="btn chico" onClick={async () => { try { await acc.guardarAsesorado({ ...a, archivado: false }); avisar(`${primerNombre(a.nombre)} reactivado`); } catch { /* el aviso ya salió (p. ej. límite del plan) */ } }}>Reactivar</button></div>)}</div>
+          <button className="btn chico" onClick={async () => { try { await acc.guardarAsesorado({ ...a, archivado: false }); avisar(`${primerNombre(a.nombre)} reactivado`); } catch { /* el aviso ya salió */ } }}>Reactivar</button></div>)}</div>
       </>}
 
       <div className="sec"><h2>Cuenta</h2></div>

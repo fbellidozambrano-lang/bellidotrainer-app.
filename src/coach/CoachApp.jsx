@@ -11,7 +11,6 @@ import Ajustes from './Ajustes.jsx';
 import Preparar from './Preparar.jsx';
 import EnVivo, { activos } from './EnVivo.jsx';
 import Biblioteca from './Biblioteca.jsx';
-import Admin from './Plan.jsx';
 import Periodizacion from './Periodizacion.jsx';
 // alimentación: se carga recién cuando se abre (trae el motor nutricional)
 const AlimentacionCoach = React.lazy(() => import('./Alimentacion.jsx'));
@@ -69,10 +68,6 @@ export default function CoachApp({ store }) {
   }, [usuario, store]);
 
   // en vivo: quién tiene la rutina abierta
-  // cuenta en la plataforma (plan, límite, vencimiento); null = la base aún no tiene esta parte
-  const [cuenta, setCuenta] = useState(null);
-  const recargarCuenta = useCallback(() => store.cuenta?.().then(setCuenta, () => {}), [store]);
-  useEffect(() => { if (usuario) recargarCuenta(); else setCuenta(null); }, [usuario, recargarCuenta]);
   const [vivo, setVivo] = useState([]);
   const vivoTxt = useRef('[]');
   const recargarVivo = useCallback(async () => { if (document.visibilityState !== 'visible') return; try { const v = await store.entrenandoAhora(); const t = JSON.stringify(v); if (t !== vivoTxt.current) { vivoTxt.current = t; setVivo(v); } } catch {} }, [store]);
@@ -110,8 +105,7 @@ export default function CoachApp({ store }) {
   if (!datos) return <Cargando reintentar={cargar} />;
 
   const [r0, id, r2, r3, r4] = ruta;
-  if (r0 === 'ajustes') return <Ajustes store={store} datos={datos} acc={acc} usuario={usuario} cuenta={cuenta} onCuenta={setCuenta} />;
-  if (r0 === 'admin') return cuenta?.admin ? <Admin store={store} /> : (setTimeout(() => ir('ajustes'), 0), null);
+  if (r0 === 'ajustes') return <Ajustes store={store} datos={datos} acc={acc} usuario={usuario} />;
   if (r0 === 'envivo') return <EnVivo datos={datos} vivo={vivo} recargar={recargarVivo} store={store} acc={acc} />;
   if (r0 === 'alimentos') return <React.Suspense fallback={<Cargando reintentar={() => location.reload()} />}><BaseAlimentos store={store} /></React.Suspense>;
   if (r0 === 'periodizacion') return <Periodizacion datos={datos} acc={acc} inicial={id} />;
@@ -135,5 +129,5 @@ export default function CoachApp({ store }) {
     }
     return <Hub a={a} programas={ps} sesiones={ss} acc={acc} store={store} controles={datos.controles.filter((c) => c.asesoradoId === a.id)} faltaTablas={datos.faltaTablas} biblioteca={datos.biblioteca || []} />;
   }
-  return <Inicio datos={datos} acc={acc} store={store} usuario={usuario} entrenando={activos(vivo)} recargarVivo={recargarVivo} cuenta={cuenta} onCuenta={setCuenta} recargarCuenta={recargarCuenta} />;
+  return <Inicio datos={datos} acc={acc} store={store} usuario={usuario} entrenando={activos(vivo)} recargarVivo={recargarVivo} />;
 }

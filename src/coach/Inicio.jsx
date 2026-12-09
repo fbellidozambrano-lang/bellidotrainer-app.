@@ -4,7 +4,6 @@ import { haceCuanto, saludo, sesionesSemana, diasEntre, hoy, primerNombre, fCort
 import { NIVELES, OBJETIVOS } from '../data/constants.js';
 import marca from '../assets/marca.png';
 import { analizarTodos } from '../lib/periodizacion.js';
-import { BannerPlan, HojaPlan } from './Plan.jsx';
 
 export function FichaAsesorado({ inicial, onGuardar, onCerrar }) {
   const [f, setF] = useState(() => ({ nombre: '', objetivo: '', nivel: '', notas: '', ...inicial, datos: { ...(inicial?.datos || {}) } }));
@@ -52,9 +51,8 @@ export function Cobro({ a, acc, conFecha }) {
   );
 }
 
-export default function Inicio({ datos, acc, store, usuario, entrenando = [], recargarVivo, cuenta, onCuenta, recargarCuenta }) {
-  React.useEffect(() => { recargarVivo?.(); recargarCuenta?.(); }, []); // eslint-disable-line
-  const [verPlan, setVerPlan] = useState(false);
+export default function Inicio({ datos, acc, store, usuario, entrenando = [], recargarVivo }) {
+  React.useEffect(() => { recargarVivo?.(); }, []); // eslint-disable-line
   const avisar = useAviso();
   const [q, setQ] = useState(''); const [nuevo, setNuevo] = useState(false);
   const activos = datos.asesorados.filter((a) => !a.archivado);
@@ -76,8 +74,6 @@ export default function Inicio({ datos, acc, store, usuario, entrenando = [], re
         <p className="etq">{saludo()}, {nombreCoach}</p>
         <h1 className="gigante" style={{ marginTop: 6 }}>Tu equipo</h1>
       </section>
-      <BannerPlan cuenta={cuenta} activos={activos.length} onAbrir={() => setVerPlan(true)} />
-      {verPlan && cuenta && <HojaPlan cuenta={cuenta} activos={activos.length} usuario={usuario} store={store} onCuenta={onCuenta} onCerrar={() => setVerPlan(false)} />}
       <div className="resumen uno">
         <div><b className="num">{activos.length}</b><span>{activos.length === 1 ? 'asesorado' : 'asesorados'}</span></div>
       </div>
