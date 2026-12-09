@@ -172,3 +172,14 @@ export function textoVence(f) {
 // número de WhatsApp: solo dígitos; 0412… venezolano → 58412…
 export function telWa(t) { let d = String(t || '').replace(/\D/g, ''); if (/^0\d{10}$/.test(d)) d = '58' + d.slice(1); return d.length >= 10 ? d : ''; }
 export const abrirWa = (tel, texto) => { const u = `https://wa.me/${telWa(tel)}?text=${encodeURIComponent(texto)}`; if (!window.open(u, '_blank')) location.href = u; };
+
+// El peso y las reps sugeridos por el coach son para una sesión: cuando llega una sesión reciente de ese día
+// se quitan de los ejercicios que hizo (lo mismo hace la base con un trigger). Si el coach no pone otros, no aparece ninguno.
+const nomN = (x) => String(x || '').trim().toLowerCase();
+export function quitarSugeridos(programas, s) {
+  if (!Array.isArray(programas) || !s?.programaId || ['importado', 'casa'].includes(s.origen) || !s.fecha || diasEntre(s.fecha, hoy()) > 2) return programas;
+  const nombres = new Set((s.series || []).map((x) => nomN(x.ejercicio)).filter(Boolean)); if (!nombres.size) return programas;
+  return programas.map((p) => (p.id !== s.programaId || (s.asesoradoId && p.asesoradoId && p.asesoradoId !== s.asesoradoId) ? p : {
+    ...p, dias: (p.dias || []).map((d) => (nomN(d.nombre) !== nomN(s.dia) ? d : {
+      ...d, ejercicios: (d.ejercicios || []).map((e) => { if (!nombres.has(nomN(e.ejercicio)) || (!e.pesoSugerido && !e.repsSugeridas)) return e; const r = { ...e }; delete r.pesoSugerido; delete r.repsSugeridas; return r; }) })) }));
+}

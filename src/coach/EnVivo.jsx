@@ -116,6 +116,7 @@ function Tarjeta({ v, a, abierta, onToggle, historial = [], datos, store, acc, r
       </button>
       <div className="vivo-barra"><i style={{ width: `${pct}%` }} /></div>
       <p className="vivo-pie"><span className={`punto-vivo ${quieto ? 'quieto' : ''}`} />Empezó {hora(v.abierto)} · {min} min{v.progresoAt ? ` · actualizado ${hace(v.progresoAt)}` : ''}</p>
+      {pr?.envio?.fallo && <p className="vivo-fallo"><Ico n="nube" s={16} /><span>Tocó <b>Enviar a Coach</b> {hace(pr.envio.at)}, pero la sesión no llegó ({pr.envio.motivo}). Su teléfono la reintenta solo cada 30 s; si dice que el enlace no es válido, mándale el enlace nuevo.</span></p>}
       {abierta && enviados > 0 && <p className={`vivo-sync ${recibidos >= enviados ? 'ok' : ''}`}><Ico n={recibidos >= enviados ? 'check' : 'nube'} s={15} />
         {recibidos >= enviados ? 'Tus cambios ya están en su teléfono' : 'Cambios enviados · le llegan en unos segundos'}</p>}
       {abierta && pr && <div className="vivo-ejs">{pr.ejercicios.map((e, i) => <EjVivo key={e.id || i} e={e} historial={historial}

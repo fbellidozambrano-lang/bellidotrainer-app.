@@ -433,6 +433,32 @@ begin
   return jsonb_build_object('ok', true, 'id', v_id);
 end $$;
 
+-- El peso y las reps sugeridos son para una sesión: cuando llega una sesión reciente se quitan de esos ejercicios
+-- en ese día del programa. Si el coach no pone otros, la próxima vez no aparece ninguna sugerencia.
+create or replace function public.quitar_sugeridos() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_nombres text[];
+begin
+  if new.programa_id is null or new.origen in ('importado', 'casa') or new.fecha < current_date - 2 then return new; end if;
+  select array_agg(distinct lower(btrim(x ->> 'ejercicio'))) into v_nombres
+    from jsonb_array_elements(case when jsonb_typeof(new.series) = 'array' then new.series else '[]'::jsonb end) x
+   where coalesce(x ->> 'ejercicio', '') <> '';
+  if v_nombres is null then return new; end if;
+  update public.programas p set dias = coalesce((
+    select jsonb_agg(case when lower(btrim(d ->> 'nombre')) = lower(btrim(new.dia)) and jsonb_typeof(d -> 'ejercicios') = 'array'
+      then jsonb_set(d, '{ejercicios}', (select coalesce(jsonb_agg(case when lower(btrim(e ->> 'ejercicio')) = any(v_nombres)
+                                                                     then e - 'pesoSugerido' - 'repsSugeridas' else e end order by o), '[]'::jsonb)
+                                          from jsonb_array_elements(d -> 'ejercicios') with ordinality t(e, o)))
+      else d end order by i)
+    from jsonb_array_elements(p.dias) with ordinality u(d, i)), p.dias)
+  where p.id = new.programa_id and p.asesorado_id = new.asesorado_id and jsonb_typeof(p.dias) = 'array';
+  return new;
+end $$;
+revoke all on function public.quitar_sugeridos() from public;
+drop trigger if exists sesiones_quitar_sugeridos on public.sesiones;
+create trigger sesiones_quitar_sugeridos after insert on public.sesiones
+  for each row execute function public.quitar_sugeridos();
+
 revoke all on function public.atleta_cargar(text) from public;
 revoke all on function public.atleta_guardar_sesion(text, jsonb) from public;
 grant execute on function public.atleta_cargar(text) to anon, authenticated;

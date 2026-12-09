@@ -4,7 +4,7 @@ import { TarjetaPrograma, TarjetaDia, ordenarProgramas, frecuencias } from '../s
 import Metricas from '../shared/Metricas.jsx';
 import Composicion from '../shared/Composicion.jsx';
 import { programaCasa, PESOS_CASEROS } from '../data/casa.js';
-import { colorGrupo } from '../lib/util.js';
+import { colorGrupo, quitarSugeridos } from '../lib/util.js';
 import Entrenamiento from '../shared/Entrenamiento.jsx';
 import { HeroDia, Sparkline, AnilloHoy, RachaCasa } from './Bento.jsx';
 const Alimentacion = React.lazy(() => import('./Alimentacion.jsx'));
@@ -114,17 +114,22 @@ export default function AtletaApp({ store, token, vista }) {
       const pend = leer(kCola) || []; const ids = new Set(r.sesiones.map((s) => s.id));
       const x = { ...r, sesiones: [...pend.filter((s) => !ids.has(s.id)).map((s) => ({ ...s, asesoradoId: r.asesorado.id })), ...r.sesiones] };
       setD(x); poner(kCache, x); setEstado('ok');
-    } catch { setEstado(leer(kCache) ? 'sinred' : 'error'); }
+    } catch (e) { setEstado(/enlace/i.test(e?.message || '') ? 'invalido' : leer(kCache) ? 'sinred' : 'error'); }
   }, [store, token, kCache, kCola, vista]);
 
+  const kMot = `bt:colamot:${token}`; const [motivoCola, setMotivoCola] = useState(() => leer(kMot) || '');
+  const ponerMotivo = (m) => { setMotivoCola(m || ''); poner(kMot, m || null); };
+  const ultimoProg = useRef(null);
+  // si la sesión no llega, el coach lo ve en "Entrenando ahora" con el motivo (viaja por el mismo canal del avance en vivo)
+  const avisarFallo = (motivo) => { if (!ultimoProg.current || !store.atletaProgreso) return; store.atletaProgreso(token, { ...ultimoProg.current, envio: { fallo: true, motivo: motivo || 'sin señal', at: new Date().toISOString() } }).catch(() => {}); };
   const vaciando = useRef(false);
   const vaciarCola = useCallback(async () => {
     const pend = leer(kCola) || []; if (!pend.length || vaciando.current) return; vaciando.current = true; const ok = new Set();
     try {
-      for (const s of pend) { try { if (s.casa) { const { casa, ...x } = s; await store.atletaGuardarCasa(token, x); } else await store.atletaGuardarSesion(token, s); ok.add(s.id); } catch { /* se reintenta después */ } }
+      for (const s of pend) { try { if (s.casa) { const { casa, ...x } = s; await store.atletaGuardarCasa(token, x); } else await store.atletaGuardarSesion(token, s); ok.add(s.id); } catch (e) { const m = motivoDe(e); if (m) ponerMotivo(m); } }
     } finally { vaciando.current = false; }
     // solo salen de la bandeja las que llegaron (si entró otra mientras tanto, se queda)
-    const quedan = (leer(kCola) || []).filter((x) => !ok.has(x.id)); poner(kCola, quedan.length ? quedan : null); setCola(quedan);
+    const quedan = (leer(kCola) || []).filter((x) => !ok.has(x.id)); poner(kCola, quedan.length ? quedan : null); setCola(quedan); if (!quedan.length) ponerMotivo('');
     if (ok.size) avisar(ok.size === 1 ? 'Tu sesión pendiente ya le llegó a tu coach' : 'Tus sesiones pendientes ya le llegaron a tu coach');
   }, [store, token, kCola, avisar]);
 
@@ -139,7 +144,7 @@ export default function AtletaApp({ store, token, vista }) {
   const conTiempo = (pr, ms = 15000) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error('la conexión está muy lenta')), ms))]);
   const motivoDe = (e) => { const m = String(e?.message || ''); return /fetch|network|red|conexi|lenta|load failed/i.test(m) ? '' : m.replace(/\.$/, ''); };
   async function enviarUna(s, fn) {
-    aBandeja(s); try { await conTiempo(fn()); deBandeja(s.id); return { pendiente: false }; } catch (e) { return { pendiente: true, motivo: motivoDe(e) }; }
+    aBandeja(s); try { await conTiempo(fn()); deBandeja(s.id); return { pendiente: false }; } catch (e) { const m = motivoDe(e); ponerMotivo(m); avisarFallo(m); return { pendiente: true, motivo: m }; }
   }
   async function guardar(s0) {
     if (vista === 'coach') { avisar('Vista previa: esta sesión no se guarda'); return {}; }
@@ -150,7 +155,8 @@ export default function AtletaApp({ store, token, vista }) {
     const libreSiempre = !!d.acceso?.sinCodigo;
     bloquearAlSalir.current = !libreSiempre;
     enviado.current = true;
-    setD((x) => { const n = { ...x, sesiones: [ses, ...x.sesiones] }; poner(kCache, libreSiempre ? n : cerrado(n)); return n; });
+    // el peso y las reps sugeridos eran para esta sesión: se quitan (la base hace lo mismo)
+    setD((x) => { const n = { ...x, sesiones: [ses, ...x.sesiones], programas: quitarSugeridos(x.programas, ses) }; poner(kCache, libreSiempre ? n : cerrado(n)); return n; });
     return r;
   }
   async function guardarCasa(s0) {
@@ -179,14 +185,15 @@ export default function AtletaApp({ store, token, vista }) {
 
   const nom = primerNombre(d.asesorado.nombre); const ps = ordenarProgramas(d.programas); const ses = d.sesiones;
   const [r0, r1, r2] = ruta; const libre = vigente(d);
-  const pie = estado === 'sinred' ? <p className="pill" style={{ marginTop: 10 }}>Sin conexión · mostrando lo último guardado</p> : null;
+  const pie = estado === 'invalido' ? <p className="aviso error" style={{ marginTop: 10 }}><Ico n="llave" s={20} /><span><b>Este enlace ya no es válido.</b> Pídele a tu coach tu enlace nuevo: lo que entrenes con este no le va a llegar.</span></p>
+    : estado === 'sinred' ? <p className="pill" style={{ marginTop: 10 }}>Sin conexión · mostrando lo último guardado</p> : null;
   const bloqueo = <div className="pantalla"><Barra volver={{ fn: () => ir(), texto: 'Inicio' }} titulo="" borde={false} /><Desbloquear nom={nom} onAbrir={abrir} />{pie}</div>;
 
   if (r0 === 'e') {
     const p = ps.find((x) => x.id === r1); const dia = p?.dias.find((x) => x.id === r2);
     if (dia && !dia.ejercicios) return bloqueo;
     if (!dia) { setTimeout(() => ir('rutinas'), 0); return null; }
-    return <><Entrenamiento programa={p} dia={dia} historial={ses} quien={nom} claveBorrador={`bt:borrador:a:${token}:${p.id}:${dia.id}`} onGuardar={guardar} sinCodigo={!!d.acceso?.sinCodigo} sexo={d.asesorado.sexo || ''} esquemaBase={d.asesorado.esquema ? { esquema: d.asesorado.esquema, esq: d.asesorado.esq } : null} ajustes={ajustes} onSalir={() => salirEntreno(p)} onProgreso={vista === 'coach' ? null : (x) => { store.atletaProgreso(token, x).catch(() => {}); }} /></>;
+    return <><Entrenamiento programa={p} dia={dia} historial={ses} quien={nom} claveBorrador={`bt:borrador:a:${token}:${p.id}:${dia.id}`} onGuardar={guardar} sinCodigo={!!d.acceso?.sinCodigo} sexo={d.asesorado.sexo || ''} esquemaBase={d.asesorado.esquema ? { esquema: d.asesorado.esquema, esq: d.asesorado.esq } : null} ajustes={ajustes} onSalir={() => salirEntreno(p)} onProgreso={vista === 'coach' ? null : (x) => { ultimoProg.current = x; store.atletaProgreso(token, x).catch(() => {}); }} /></>;
   }
   // ---------- en casa (no necesita código) ----------
   if (r0 === 'ce') {
@@ -239,7 +246,8 @@ export default function AtletaApp({ store, token, vista }) {
       <section className="at-hero"><p className="etq">{saludo()}</p><h1 className="gigante" style={{ marginTop: 4 }}>{nom}</h1>
         <p className="sub">{d.asesorado.objetivo ? `${d.asesorado.objetivo} · ` : ''}Programa de Bellido Trainer</p></section>
       <div className="dias-sem" aria-label="Tu semana">{sem.map((s, i) => <div key={i}><i className={`${s.on ? 'on' : ''} ${s.hoy ? 'hoy' : ''}`} /><span>{s.x}</span></div>)}</div>
-      {cola.length > 0 && <p className="aviso"><Ico n="nube" s={20} /><span>{cola.length === 1 ? 'Tienes 1 entreno' : `Tienes ${cola.length} entrenos`} esperando señal. <b>Se envían solos</b> cuando vuelvas a tener conexión.</span></p>}
+      {cola.length > 0 && <div className={`aviso ${motivoCola ? 'error' : ''}`}><Ico n="nube" s={20} /><span>{cola.length === 1 ? 'Tienes 1 entreno' : `Tienes ${cola.length} entrenos`} que todavía no le llegan a tu coach{motivoCola ? ` (${motivoCola})` : ' (sin señal)'}. <b>Se envían solos</b> en cuanto se pueda.
+        <button className="btn chico" style={{ display: 'flex', marginTop: 8 }} onClick={vaciarCola}><Ico n="subir" s={15} />Reintentar ahora</button></span></div>}
       <HeroDia ps={ps} ses={ses} libre={libre} />
       <div className="mosaico bento">
         <button className="losa" onClick={() => ir('rutinas')}><span className="losa-ico"><Ico n={libre ? 'pesa' : 'candado'} /></span><div><h3>Rutinas</h3><p>{!ps.length ? 'En preparación' : libre ? `Programas de ${frecuencias(ps)}` : 'Ingresa tu código para entrenar'}</p></div></button>

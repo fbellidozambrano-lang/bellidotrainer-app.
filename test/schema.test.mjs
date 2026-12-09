@@ -104,6 +104,21 @@ await t('si el teléfono quedó con otro permiso, vale el código que tiene abie
   await guardar({ ...ses, permiso: '99999999-9999-9999-9999-999999999999' });
   const r = await como(db, A, (tx) => tx.query(`select usado from permisos where id=$1`, [cod.id])); assert.ok(r.rows[0].usado, 'el código abierto quedó usado');
 });
+await t('peso y reps sugeridos se quitan al llegar la sesión, solo de lo que hizo en ese día', async () => {
+  const pid = (await como(db, A, (tx) => tx.query(`insert into programas (asesorado_id, nombre, dias) values ($1,'Sugeridos',$2) returning id`, [ana.id, JSON.stringify([
+    { id: 'p1', nombre: 'Pierna', ejercicios: [{ id: 'a', ejercicio: 'Sentadilla', pesoSugerido: '85 kg', repsSugeridas: '6-8' }, { id: 'b', ejercicio: 'Prensa', pesoSugerido: '200 kg' }] },
+    { id: 'p2', nombre: 'Torso', ejercicios: [{ id: 'c', ejercicio: 'Sentadilla', pesoSugerido: '70 kg' }] }])]))).rows[0].id;
+  const sesion = (origen, fecha = new Date().toISOString().slice(0, 10)) => como(db, A, (tx) => tx.query(`insert into sesiones (asesorado_id, programa_id, dia, fecha, series, origen) values ($1,$2,'Pierna',$3,$4,$5)`,
+    [ana.id, pid, fecha, JSON.stringify([{ ejercicio: 'sentadilla ', serie: 1, peso: 85, reps: 7 }]), origen]));
+  const dias = async () => (await como(db, A, (tx) => tx.query(`select dias from programas where id=$1`, [pid]))).rows[0].dias;
+  await sesion('importado'); assert.equal((await dias())[0].ejercicios[0].pesoSugerido, '85 kg', 'importar historial no toca la rutina');
+  await sesion('asesorado', '2020-01-01'); assert.equal((await dias())[0].ejercicios[0].pesoSugerido, '85 kg', 'una sesión vieja tampoco');
+  await sesion('asesorado'); const d = await dias();
+  assert.equal(d[0].ejercicios[0].pesoSugerido, undefined); assert.equal(d[0].ejercicios[0].repsSugeridas, undefined); assert.equal(d[0].ejercicios[0].ejercicio, 'Sentadilla');
+  assert.equal(d[0].ejercicios[1].pesoSugerido, '200 kg', 'la prensa no la hizo: su sugerencia sigue');
+  assert.equal(d[1].ejercicios[0].pesoSugerido, '70 kg', 'otro día no se toca');
+  await como(db, A, (tx) => tx.query(`delete from sesiones where programa_id=$1`, [pid])); await como(db, A, (tx) => tx.query(`delete from programas where id=$1`, [pid]));
+});
 await t('asesorado guarda sesión con su código y reenviarla no duplica', async () => {
   await guardar({ ...ses, permiso: cod.id }); await guardar({ ...ses, permiso: cod.id });
   const r = await como(db, A, (tx) => tx.query(`select * from sesiones`));

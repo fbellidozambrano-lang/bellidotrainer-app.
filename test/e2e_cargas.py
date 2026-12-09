@@ -90,6 +90,10 @@ with sync_playwright() as pw:
     pg.locator('.prog').first.click(); pg.wait_for_timeout(300); pg.locator('.dia-card').first.click(); pg.wait_for_timeout(700)
     prev = pg.locator('article.ent', has_text='Press banca').locator('.previa').inner_text(); print('vez pasada:', prev.replace('\n', ' '))
     assert '↳ 68 × 6 (−15 %) · 54,5 × 4 (−20 %)' in prev and 'Fondos × 12' in prev, prev
+    # el peso sugerido era para esa sesión: ya no aparece, y en la rutina del coach quedó vacío
+    assert pg.locator('article.ent', has_text='Press banca').locator('.sug').count() == 0, 'la carga sugerida se quitó'
+    pb = next(e for e in next(x for x in local(pg)['programas'] if x['id'] == p['id'])['dias'][0]['ejercicios'] if e['ejercicio'] == 'Press banca')
+    assert not pb.get('pesoSugerido') and not pb.get('repsSugeridas'), pb
     shot(pg, '06_vez_pasada')
     br.close()
 print('\n'.join(errs) or 'SIN ERRORES')

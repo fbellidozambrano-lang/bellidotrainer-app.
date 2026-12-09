@@ -4,7 +4,7 @@ globalThis.localStorage = { _: {}, getItem(k) { return this._[k] ?? null; }, set
 const { CASA, diaCasa, programaCasa, gruposDelDia } = await import('../src/data/casa.js');
 const { GRUPOS } = await import('../src/data/constants.js');
 const { crearStoreLocal } = await import('../src/data/store.js');
-const { hoy, nuevoPrograma, clonarDias } = await import('../src/lib/util.js');
+const { hoy, nuevoPrograma, clonarDias, quitarSugeridos } = await import('../src/lib/util.js');
 let ok = 0; const t = async (n, f) => { await f(); ok++; console.log('ok -', n); };
 const ej = (ejercicio, grupo) => ({ id: ejercicio, ejercicio, grupo });
 
@@ -51,5 +51,14 @@ await t('la rutina en casa del coach le llega al asesorado aunque su rutina est�
   await st.guardarPrograma(pr); const d = await st.atletaCargar(a.token); assert.equal(d.acceso.abierto, false);
   assert.ok(!d.programas[0].dias[0].ejercicios?.length, 'la rutina del gym sigue bloqueada');
   assert.equal(diaCasa(d.programas[0].dias[0]).ejercicios[0].ejercicio, 'Flexiones con mochila');
+});
+await t('al enviar la sesión se quitan el peso y las reps sugeridos de lo que hizo (local)', async () => {
+  const st = crearStoreLocal(); const a = await st.guardarAsesorado({ id: 'a9', nombre: 'Gabo', token: 'g'.repeat(32), datos: {}, sinCodigo: true });
+  const pr = nuevoPrograma(a.id, 1); pr.dias[0].nombre = 'Pierna'; pr.dias[0].ejercicios = [{ id: 'x', ejercicio: 'Sentadilla', pesoSugerido: '85 kg', repsSugeridas: '6' }, { id: 'y', ejercicio: 'Prensa', pesoSugerido: '200 kg' }];
+  await st.guardarPrograma(pr);
+  await st.atletaGuardarSesion(a.token, { id: 's1', programaId: pr.id, dia: 'Pierna', fecha: hoy(), series: [{ ejercicio: 'Sentadilla', serie: 1, peso: 85, reps: 6 }] });
+  const d = await st.atletaCargar(a.token); const ej = d.programas[0].dias[0].ejercicios;
+  assert.ok(!ej[0].pesoSugerido && !ej[0].repsSugeridas); assert.equal(ej[1].pesoSugerido, '200 kg');
+  assert.equal(quitarSugeridos(null, {}), null); assert.deepEqual(quitarSugeridos([pr], { programaId: pr.id, dia: 'Pierna', fecha: '2020-01-01', series: [{ ejercicio: 'Prensa' }] }), [pr], 'sesión vieja no toca');
 });
 console.log(`\n${ok} pruebas OK`);

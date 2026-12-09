@@ -2,7 +2,7 @@
 // Las dos exponen exactamente las mismas funciones.
 import { createClient } from '@supabase/supabase-js';
 import { leerEtiquetaIA } from './externos.js';
-import { tokenNuevo, uuid } from '../lib/util.js';
+import { tokenNuevo, uuid, quitarSugeridos } from '../lib/util.js';
 import { crearNutriLocal } from './nutriLocal.js';
 
 // ---------- configuración ----------
@@ -62,6 +62,8 @@ function traducirError(e) {
   if (/Could not find the '.*' column|column .* does not exist/i.test(m)) return new Error('Falta actualizar tu base: en Supabase → SQL Editor pega el archivo schema.sql completo y toca Run. Tus datos no se tocan.');
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return new Error('Sin conexión. Revisa tu señal e intenta de nuevo.');
   if (/sesion sin codigo/i.test(m)) return new Error('tu rutina necesita un código nuevo de tu coach');
+  if (/enlace no valido/i.test(m)) return new Error('tu enlace ya no es válido: pídele el nuevo a tu coach');
+  if (/sesion sin series/i.test(m)) return new Error('la sesión no tiene series marcadas');
   if (/fecha fuera de rango/i.test(m)) return new Error('la fecha del teléfono no es correcta');
   if (/Invalid login credentials/i.test(m)) return new Error('Correo o contraseña incorrectos.');
   if (/Email not confirmed/i.test(m)) return new Error('Falta confirmar tu correo: abre el enlace que te mandó Supabase.');
@@ -193,7 +195,7 @@ export function crearStoreLocal() {
     async guardarPrograma(p) { return mut((d) => upsert(d.programas, { creado: ahora(), ...p, actualizado: ahora() })); },
     async guardarProgramas(ps) { return mut((d) => ps.map((p) => upsert(d.programas, { creado: ahora(), ...p, actualizado: ahora() }))); },
     async borrarPrograma(id) { mut((d) => { d.programas = d.programas.filter((x) => x.id !== id); }); },
-    async guardarSesion(s) { return mut((d) => upsert(d.sesiones, { creado: ahora(), ...s })); },
+    async guardarSesion(s) { return mut((d) => { const nueva = !d.sesiones.some((x) => x.id === s.id); const r = upsert(d.sesiones, { creado: ahora(), ...s }); if (nueva) d.programas = quitarSugeridos(d.programas, r); return r; }); },
     async guardarSesiones(ss) { return mut((d) => ss.map((s) => upsert(d.sesiones, { creado: ahora(), ...s }))); },
     async borrarSesion(id) { mut((d) => { d.sesiones = d.sesiones.filter((x) => x.id !== id); }); },
     async guardarControl(c) { return mut((d) => upsert(d.controles, { creado: ahora(), ...c })); },
@@ -231,7 +233,7 @@ export function crearStoreLocal() {
         const v = (d.permisos || []).find((x) => x.id === s.permiso && x.asesoradoId === a.id && x.abierto && !x.usado && Date.now() - Date.parse(x.abierto) < 3 * 864e5);
         if (v) v.usado = ahora();
         else { const w = abiertoDe(d, a.id); if (w) w.usado = ahora(); else if (!a.sinCodigo) throw new Error('Esta sesión necesita un código de tu coach'); }
-        const { permiso, ...ses } = s; d.sesiones.push({ ...ses, asesoradoId: a.id, origen: 'asesorado', creado: ahora() }); });
+        const { permiso, ...ses } = s; const n = { ...ses, asesoradoId: a.id, origen: 'asesorado', creado: ahora() }; d.sesiones.push(n); d.programas = quitarSugeridos(d.programas, n); });
       return true;
     },
     async nuevoCodigo(asesoradoId) {

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRuta, ir, useAviso } from '../ui/kit.jsx';
-import { uuid, tokenNuevo } from '../lib/util.js';
+import { uuid, tokenNuevo, quitarSugeridos } from '../lib/util.js';
 import { baseDe } from '../lib/esquemas.js';
 import Login from './Login.jsx';
 import Inicio from './Inicio.jsx';
@@ -92,7 +92,7 @@ export default function CoachApp({ store }) {
       async guardarPlantillas(ts) { if (!ts.length) return; ts.forEach((t) => acc.ponerPlantilla(t)); try { await store.guardarPlantillas(ts); } catch (e) { falla(e); } },
       async borrarPlantilla(id) { try { await store.borrarPlantilla(id); setDatos((d) => ({ ...d, plantillas: d.plantillas.filter((x) => x.id !== id) })); } catch (e) { falla(e); } },
       async borrarPrograma(id) { try { await store.borrarPrograma(id); setDatos((d) => ({ ...d, programas: d.programas.filter((x) => x.id !== id) })); } catch (e) { falla(e); } },
-      async guardarSesion(s) { try { const g = await store.guardarSesion({ ...s, origen: s.origen || 'coach' }); setDatos((d) => ({ ...d, sesiones: [...d.sesiones.filter((x) => x.id !== g.id), g] })); return g; } catch (e) { falla(e); } },
+      async guardarSesion(s) { try { const g = await store.guardarSesion({ ...s, origen: s.origen || 'coach' }); setDatos((d) => ({ ...d, sesiones: [...d.sesiones.filter((x) => x.id !== g.id), g], programas: d.sesiones.some((x) => x.id === g.id) ? d.programas : quitarSugeridos(d.programas, g) })); return g; } catch (e) { falla(e); } },
       async guardarSesiones(ss) { if (!ss.length) return; try { const gs = await store.guardarSesiones(ss); const m = new Map(gs.map((g) => [g.id, g])); setDatos((d) => ({ ...d, sesiones: d.sesiones.map((x) => m.get(x.id) || x) })); } catch (e) { falla(e); } },
       async borrarSesion(s) { try { await store.borrarSesion(s.id); setDatos((d) => ({ ...d, sesiones: d.sesiones.filter((x) => x.id !== s.id) })); avisar('Sesión borrada'); } catch (e) { falla(e); } },
       async importar(x, prog) { await store.importar(x, prog); await cargar(); },
