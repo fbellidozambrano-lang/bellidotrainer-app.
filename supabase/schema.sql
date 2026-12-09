@@ -1362,5 +1362,235 @@ end $$;
 revoke all on function public.nutri_lectura_etiqueta(text, int) from public;
 grant execute on function public.nutri_lectura_etiqueta(text, int) to anon, authenticated;
 
+-- =====================================================================
+-- PLATAFORMA PARA ENTRENADORES: cuentas, planes, pagos y administración
+-- Cada coach tiene una cuenta con su plan (prueba de 14 días, inicial, pro, élite…), cuántos
+-- asesorados activos puede tener y hasta cuándo está pagado. La base hace cumplir el plan:
+-- vencido (con 5 días de gracia) no deja crear asesorados, editar rutinas ni dar códigos, pero
+-- sus asesorados no pierden nada y lo ya hecho se sigue viendo.
+-- =====================================================================
+create table if not exists public.cuentas (
+  coach_id  uuid primary key references auth.users(id) on delete cascade,
+  nombre    text not null default '',          -- nombre del entrenador o del negocio
+  pais      text not null default '',
+  whatsapp  text not null default '',
+  plan      text not null default 'prueba' check (plan in ('prueba', 'inicial', 'pro', 'elite', 'fundador', 'interno')),
+  limite    int check (limite is null or limite between 0 and 100000),   -- asesorados activos; null = sin límite
+  vence     date,                                 -- null = no vence
+  notas     text not null default '',            -- solo las ve el administrador
+  creado    timestamptz not null default now()
+);
+alter table public.cuentas enable row level security;
+revoke all on public.cuentas from anon, authenticated;
+grant select on public.cuentas to authenticated;
+drop policy if exists cuenta_propia on public.cuentas;
+create policy cuenta_propia on public.cuentas for select to authenticated using (coach_id = auth.uid());
+
+create table if not exists public.pagos (
+  id          uuid primary key default gen_random_uuid(),
+  coach_id    uuid not null references auth.users(id) on delete cascade,
+  monto       numeric(12,2) not null check (monto >= 0),
+  moneda      text not null default 'USD',
+  metodo      text not null default '',
+  referencia  text not null default '',
+  plan        text not null default '',
+  hasta       date,                                -- el plan queda pagado hasta esta fecha
+  nota        text not null default '',
+  creado      timestamptz not null default now()
+);
+create index if not exists pagos_coach_idx on public.pagos (coach_id, creado desc);
+alter table public.pagos enable row level security;
+revoke all on public.pagos from anon, authenticated;
+
+create table if not exists public.plataforma_admins (user_id uuid primary key references auth.users(id) on delete cascade, desde timestamptz not null default now());
+alter table public.plataforma_admins enable row level security;
+revoke all on public.plataforma_admins from anon, authenticated;
+
+-- lo que ven los entrenadores para renovar: WhatsApp de ventas, métodos de pago y precios
+create table if not exists public.plataforma_config (id int primary key default 1 check (id = 1), datos jsonb not null default '{}'::jsonb);
+alter table public.plataforma_config enable row level security;
+revoke all on public.plataforma_config from anon, authenticated;
+insert into public.plataforma_config (id, datos) values (1, jsonb_build_object(
+  'whatsapp', '', 'metodos', 'PayPal · Binance Pay (USDT) · Pago móvil (Venezuela)', 'prueba_dias', 14, 'gracia_dias', 5,
+  'planes', jsonb_build_array(
+    jsonb_build_object('id', 'inicial', 'nombre', 'Inicial', 'limite', 10, 'precio', 19),
+    jsonb_build_object('id', 'pro', 'nombre', 'Pro', 'limite', 30, 'precio', 35),
+    jsonb_build_object('id', 'elite', 'nombre', 'Élite', 'limite', 60, 'precio', 55))))
+on conflict (id) do nothing;
+
+create or replace function public.es_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and exists (select 1 from public.plataforma_admins where user_id = auth.uid())
+$$;
+
+-- la cuenta del coach (si no existe se crea en prueba)
+create or replace function public.cuenta_de(p_uid uuid) returns public.cuentas
+language plpgsql security definer set search_path = public as $$
+declare c public.cuentas; dias int;
+begin
+  select * into c from public.cuentas where coach_id = p_uid;
+  if found then return c; end if;
+  select coalesce((datos ->> 'prueba_dias')::int, 14) into dias from public.plataforma_config where id = 1;
+  insert into public.cuentas (coach_id, plan, limite, vence) values (p_uid, 'prueba', 10, current_date + coalesce(dias, 14))
+    on conflict (coach_id) do nothing;
+  select * into c from public.cuentas where coach_id = p_uid;
+  return c;
+end $$;
+revoke all on function public.cuenta_de(uuid) from public;
+
+create or replace function public.cuenta_vigente(c public.cuentas) returns boolean
+language sql stable set search_path = public as $$
+  select c.vence is null or c.vence + coalesce((select (datos ->> 'gracia_dias')::int from public.plataforma_config where id = 1), 5) >= current_date
+$$;
+
+-- una sola vez: el dueño de la plataforma (quien administra la base de alimentos o, si no, el primer
+-- usuario) queda como administrador con plan interno sin límite; los demás coaches que ya existían, en prueba
+do $$ begin
+  if not exists (select 1 from public.migraciones where clave = 'plataforma_v1') then
+    insert into public.plataforma_admins (user_id) select user_id from public.nutri_admin on conflict do nothing;
+    if not exists (select 1 from public.plataforma_admins) then
+      insert into public.plataforma_admins (user_id) select coach_id from public.asesorados group by coach_id order by min(creado) limit 1 on conflict do nothing;
+    end if;
+    insert into public.cuentas (coach_id, plan, limite, vence)
+      select user_id, 'interno', null, null from public.plataforma_admins on conflict (coach_id) do nothing;
+    insert into public.cuentas (coach_id, plan, limite, vence)
+      select distinct coach_id, 'prueba', 10, current_date + 14 from public.asesorados on conflict (coach_id) do nothing;
+    insert into public.migraciones (clave) values ('plataforma_v1');
+  end if;
+end $$;
+
+-- la base hace cumplir el plan (solo cuando actúa el coach con su sesión; las funciones del asesorado no se tocan)
+create or replace function public.controlar_plan() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); c public.cuentas; n int; nuevo boolean;
+begin
+  -- solo lo que hace el coach directamente (no otros triggers, como quitar sugeridos al llegar una sesión)
+  if uid is null or new.coach_id is distinct from uid or pg_trigger_depth() > 1 then return new; end if;
+  c := public.cuenta_de(uid);
+  if tg_table_name = 'asesorados' then
+    nuevo := tg_op = 'INSERT' and not exists (select 1 from public.asesorados where id = new.id);
+    if nuevo and not public.cuenta_vigente(c) then raise exception 'plan vencido'; end if;
+    -- nuevo o reactivado: no puede pasar el límite de asesorados activos
+    if c.limite is not null and not coalesce(new.archivado, false) and (nuevo or (tg_op = 'UPDATE' and old.archivado)) then
+      select count(*) into n from public.asesorados where coach_id = uid and not archivado and id <> new.id;
+      if n >= c.limite then raise exception 'limite del plan: %', c.limite; end if;
+    end if;
+  elsif not public.cuenta_vigente(c) then
+    raise exception 'plan vencido';
+  end if;
+  return new;
+end $$;
+revoke all on function public.controlar_plan() from public;
+drop trigger if exists asesorados_plan on public.asesorados;
+create trigger asesorados_plan before insert or update on public.asesorados for each row execute function public.controlar_plan();
+drop trigger if exists programas_plan on public.programas;
+create trigger programas_plan before insert or update on public.programas for each row execute function public.controlar_plan();
+drop trigger if exists permisos_plan on public.permisos;
+create trigger permisos_plan before insert on public.permisos for each row execute function public.controlar_plan();
+
+-- lo que ve el coach de su cuenta (y lo que necesita para renovar)
+create or replace function public.mi_cuenta() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); c public.cuentas; n int; cfg jsonb;
+begin
+  if uid is null then raise exception 'necesitas iniciar sesion'; end if;
+  -- plataforma recién instalada: el primer coach que entra es el dueño (administrador, plan interno)
+  if not exists (select 1 from public.plataforma_admins) then
+    insert into public.plataforma_admins (user_id) values (uid) on conflict do nothing;
+    insert into public.cuentas (coach_id, plan, limite, vence) values (uid, 'interno', null, null)
+      on conflict (coach_id) do update set plan = 'interno', limite = null, vence = null;
+  end if;
+  c := public.cuenta_de(uid);
+  select count(*) into n from public.asesorados where coach_id = uid and not archivado;
+  select datos into cfg from public.plataforma_config where id = 1;
+  return jsonb_build_object('plan', c.plan, 'limite', c.limite, 'vence', c.vence, 'vigente', public.cuenta_vigente(c),
+    'nombre', c.nombre, 'pais', c.pais, 'whatsapp', c.whatsapp, 'activos', n, 'admin', public.es_admin(),
+    'gracia', coalesce((cfg ->> 'gracia_dias')::int, 5),
+    'venta', jsonb_build_object('whatsapp', coalesce(cfg ->> 'whatsapp', ''), 'metodos', coalesce(cfg ->> 'metodos', ''), 'planes', coalesce(cfg -> 'planes', '[]'::jsonb)));
+end $$;
+
+create or replace function public.cuenta_guardar_perfil(p_nombre text, p_pais text, p_whatsapp text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'necesitas iniciar sesion'; end if;
+  perform public.cuenta_de(uid);
+  update public.cuentas set nombre = left(btrim(coalesce(p_nombre, '')), 80), pais = left(btrim(coalesce(p_pais, '')), 40),
+    whatsapp = left(regexp_replace(coalesce(p_whatsapp, ''), '[^0-9+]', '', 'g'), 20) where coach_id = uid;
+  return public.mi_cuenta();
+end $$;
+
+-- ---------- administración (solo el dueño de la plataforma) ----------
+create or replace function public.admin_cuentas() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.es_admin() then raise exception 'solo el administrador'; end if;
+  insert into public.cuentas (coach_id, plan, limite, vence)
+    select distinct a.coach_id, 'prueba', 10, current_date + 14 from public.asesorados a on conflict (coach_id) do nothing;
+  return coalesce((select jsonb_agg(x order by x.creado desc) from (
+    select c.coach_id as id, u.email, c.nombre, c.pais, c.whatsapp, c.plan, c.limite, c.vence, c.notas, c.creado,
+      public.cuenta_vigente(c) as vigente,
+      (select count(*) from public.asesorados a where a.coach_id = c.coach_id and not a.archivado) as activos,
+      (select count(*) from public.sesiones s where s.coach_id = c.coach_id and s.creado > now() - interval '30 days') as sesiones30,
+      (select max(s.creado) from public.sesiones s where s.coach_id = c.coach_id) as ultima,
+      (select max(p.creado) from public.pagos p where p.coach_id = c.coach_id) as ultimo_pago,
+      exists (select 1 from public.plataforma_admins ad where ad.user_id = c.coach_id) as admin
+    from public.cuentas c left join auth.users u on u.id = c.coach_id) x), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_actualizar_cuenta(p_coach uuid, p_cambios jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.es_admin() then raise exception 'solo el administrador'; end if;
+  perform public.cuenta_de(p_coach);
+  update public.cuentas set
+    plan   = case when p_cambios ? 'plan' then p_cambios ->> 'plan' else plan end,
+    limite = case when p_cambios ? 'limite' then nullif(p_cambios ->> 'limite', '')::int else limite end,
+    vence  = case when p_cambios ? 'vence' then nullif(p_cambios ->> 'vence', '')::date else vence end,
+    notas  = case when p_cambios ? 'notas' then left(p_cambios ->> 'notas', 2000) else notas end,
+    nombre = case when p_cambios ? 'nombre' then left(p_cambios ->> 'nombre', 80) else nombre end
+  where coach_id = p_coach;
+  return (select to_jsonb(c) from public.cuentas c where coach_id = p_coach);
+end $$;
+
+-- registrar un pago: queda en el historial y extiende el plan hasta la fecha pagada
+create or replace function public.admin_registrar_pago(p_coach uuid, p_pago jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare p public.pagos;
+begin
+  if not public.es_admin() then raise exception 'solo el administrador'; end if;
+  perform public.cuenta_de(p_coach);
+  insert into public.pagos (coach_id, monto, moneda, metodo, referencia, plan, hasta, nota)
+  values (p_coach, coalesce(nullif(p_pago ->> 'monto', '')::numeric, 0), coalesce(nullif(p_pago ->> 'moneda', ''), 'USD'),
+          coalesce(p_pago ->> 'metodo', ''), left(coalesce(p_pago ->> 'referencia', ''), 120), coalesce(p_pago ->> 'plan', ''),
+          nullif(p_pago ->> 'hasta', '')::date, left(coalesce(p_pago ->> 'nota', ''), 500))
+  returning * into p;
+  update public.cuentas set vence = coalesce(p.hasta, vence),
+    plan = case when p.plan in ('inicial', 'pro', 'elite', 'fundador', 'interno') then p.plan else plan end,
+    limite = case when p_pago ? 'limite' then nullif(p_pago ->> 'limite', '')::int else limite end
+  where coach_id = p_coach;
+  return to_jsonb(p);
+end $$;
+
+create or replace function public.admin_pagos(p_coach uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.es_admin() then raise exception 'solo el administrador'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(p) order by p.creado desc) from public.pagos p where coach_id = p_coach), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_config(p_datos jsonb default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.es_admin() then raise exception 'solo el administrador'; end if;
+  if p_datos is not null then update public.plataforma_config set datos = datos || p_datos where id = 1; end if;
+  return (select datos from public.plataforma_config where id = 1);
+end $$;
+
+revoke all on function public.es_admin(), public.mi_cuenta(), public.cuenta_guardar_perfil(text, text, text), public.admin_cuentas(),
+  public.admin_actualizar_cuenta(uuid, jsonb), public.admin_registrar_pago(uuid, jsonb), public.admin_pagos(uuid), public.admin_config(jsonb) from public;
+grant execute on function public.es_admin(), public.mi_cuenta(), public.cuenta_guardar_perfil(text, text, text), public.admin_cuentas(),
+  public.admin_actualizar_cuenta(uuid, jsonb), public.admin_registrar_pago(uuid, jsonb), public.admin_pagos(uuid), public.admin_config(jsonb) to authenticated;
+
 -- que la API de Supabase vea al instante las columnas y funciones nuevas
 notify pgrst, 'reload schema';

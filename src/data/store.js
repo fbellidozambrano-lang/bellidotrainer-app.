@@ -61,6 +61,10 @@ function traducirError(e) {
   if (/sin_codigo/i.test(m)) return new Error('Para dejarlo sin código falta actualizar tu base: en Supabase → SQL Editor pega el archivo schema.sql completo y toca Run. Tus datos no se tocan.');
   if (/Could not find the '.*' column|column .* does not exist/i.test(m)) return new Error('Falta actualizar tu base: en Supabase → SQL Editor pega el archivo schema.sql completo y toca Run. Tus datos no se tocan.');
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return new Error('Sin conexión. Revisa tu señal e intenta de nuevo.');
+  const lim = m.match(/limite del plan: (\d+)/i);
+  if (lim) return new Error(`Llegaste al límite de tu plan: ${lim[1]} asesorados activos. Archiva uno o pasa a un plan mayor.`);
+  if (/plan vencido/i.test(m)) return new Error('Tu plan venció. Renuévalo para crear y editar; tus asesorados siguen entrenando y no pierdes nada.');
+  if (/solo el administrador/i.test(m)) return new Error('Solo el administrador de la plataforma puede hacer esto.');
   if (/sesion sin codigo/i.test(m)) return new Error('tu rutina necesita un código nuevo de tu coach');
   if (/enlace no valido/i.test(m)) return new Error('tu enlace ya no es válido: pídele el nuevo a tu coach');
   if (/sesion sin series/i.test(m)) return new Error('la sesión no tiene series marcadas');
@@ -139,6 +143,16 @@ export function crearStoreNube(cfg, clienteFalso) {
     async nuevoCodigo(asesoradoId) { return dePermiso(await run(sb.rpc('nuevo_codigo', { p_asesorado: asesoradoId }))); },
     async atletaProgreso(token, p) { return !!(await run(sb.rpc('atleta_progreso', { p_token: token, p_progreso: p }))); },
     async atletaAjustes(token) { return (await run(sb.rpc('atleta_ajustes', { p_token: token }))) || null; },
+    // cuenta del coach en la plataforma (plan, límite, vencimiento). null si la base aún no tiene esta parte.
+    async cuenta() { try { return (await run(sb.rpc('mi_cuenta'))) || null; } catch { return null; } },
+    async guardarPerfil(nombre, pais, whatsapp) { return run(sb.rpc('cuenta_guardar_perfil', { p_nombre: nombre, p_pais: pais, p_whatsapp: whatsapp })); },
+    admin: {
+      cuentas: async () => (await run(sb.rpc('admin_cuentas'))) || [],
+      actualizar: (id, cambios) => run(sb.rpc('admin_actualizar_cuenta', { p_coach: id, p_cambios: cambios })),
+      pago: (id, p) => run(sb.rpc('admin_registrar_pago', { p_coach: id, p_pago: p })),
+      pagos: async (id) => (await run(sb.rpc('admin_pagos', { p_coach: id }))) || [],
+      config: (datos = null) => run(sb.rpc('admin_config', { p_datos: datos })),
+    },
     // el coach ajusta en vivo el entreno abierto de un asesorado
     async ajustarVivo(permisoId, ajustes) { await run(sb.from('permisos').update({ ajustes, ajustes_at: new Date().toISOString() }).eq('id', permisoId)); return true; },
     // quién tiene la rutina abierta (últimas 4 h) y quién terminó hoy
@@ -178,6 +192,26 @@ export function crearStoreNube(cfg, clienteFalso) {
 const KEY_L = 'bt:v9:local';
 const H4 = 4 * 36e5;
 const abiertoDe = (d, aid) => (d.permisos || []).filter((x) => x.asesoradoId === aid && x.abierto && !x.usado && Date.now() - Date.parse(x.abierto) < H4).sort((x, y) => (x.abierto < y.abierto ? 1 : -1))[0] || null;
+export const CONFIG_PLATAFORMA = { whatsapp: '', metodos: 'PayPal · Binance Pay (USDT) · Pago móvil (Venezuela)', prueba_dias: 14, gracia_dias: 5,
+  planes: [{ id: 'inicial', nombre: 'Inicial', limite: 10, precio: 19 }, { id: 'pro', nombre: 'Pro', limite: 30, precio: 35 }, { id: 'elite', nombre: 'Élite', limite: 60, precio: 55 }] };
+const hoyISO = () => { const x = new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const sumarDias = (iso, n) => { const x = new Date(`${iso}T12:00:00`); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+function vigenteLocal(c, d) { return !c.vence || sumarDias(c.vence, { ...CONFIG_PLATAFORMA, ...(d.plataforma || {}) }.gracia_dias ?? 5) >= hoyISO(); }
+function cuentaLocal(d) {
+  const c = { plan: 'interno', limite: null, vence: null, nombre: '', pais: '', whatsapp: '', admin: false, ...(d.cuenta || {}) };
+  const cfg = { ...CONFIG_PLATAFORMA, ...(d.plataforma || {}) };
+  return { ...c, vigente: vigenteLocal(c, d), activos: (d.asesorados || []).filter((a) => !a.archivado).length, gracia: cfg.gracia_dias,
+    venta: { whatsapp: cfg.whatsapp, metodos: cfg.metodos, planes: cfg.planes } };
+}
+// en local se respetan el límite y el vencimiento si hay una cuenta simulada (pruebas)
+function controlarLocal(d, a) {
+  if (!d.cuenta) return;
+  const c = cuentaLocal(d); const previo = d.asesorados.find((x) => x.id === a.id);
+  if (!previo && !c.vigente) throw new Error('Tu plan venció. Renuévalo para crear y editar; tus asesorados siguen entrenando y no pierdes nada.');
+  if (c.limite != null && !a.archivado && (!previo || previo.archivado) && d.asesorados.filter((x) => !x.archivado && x.id !== a.id).length >= c.limite)
+    throw new Error(`Llegaste al límite de tu plan: ${c.limite} asesorados activos. Archiva uno o pasa a un plan mayor.`);
+}
+
 export function crearStoreLocal() {
   const vacio = () => ({ asesorados: [], programas: [], sesiones: [], biblioteca: [], plantillas: [], controles: [] });
   const leer = () => { try { return { ...vacio(), ...(JSON.parse(localStorage.getItem(KEY_L) || 'null') || {}) }; } catch { return vacio(); } };
@@ -190,7 +224,7 @@ export function crearStoreLocal() {
     auth: { async usuario() { return { id: 'local', email: 'este teléfono' }; }, async entrar() { return { id: 'local' }; }, async registrar() { return { id: 'local' }; }, async salir() {}, escuchar() { return () => {}; } },
     async cargarTodo() { return leer(); },
     async sesionesDesde(desde) { return leer().sesiones.filter((s) => (s.creado || '') >= desde); },
-    async guardarAsesorado(a) { return mut((d) => upsert(d.asesorados, { creado: ahora(), ...a, token: a.token || tokenNuevo(), datos: a.datos || {} })); },
+    async guardarAsesorado(a) { return mut((d) => { controlarLocal(d, a); return upsert(d.asesorados, { creado: ahora(), ...a, token: a.token || tokenNuevo(), datos: a.datos || {} }); }); },
     async borrarAsesorado(id) { mut((d) => { d.asesorados = d.asesorados.filter((x) => x.id !== id); d.programas = d.programas.filter((x) => x.asesoradoId !== id); d.sesiones = d.sesiones.filter((x) => x.asesoradoId !== id); d.permisos = (d.permisos || []).filter((x) => x.asesoradoId !== id); d.controles = d.controles.filter((x) => x.asesoradoId !== id); }); },
     async guardarPrograma(p) { return mut((d) => upsert(d.programas, { creado: ahora(), ...p, actualizado: ahora() })); },
     async guardarProgramas(ps) { return mut((d) => ps.map((p) => upsert(d.programas, { creado: ahora(), ...p, actualizado: ahora() }))); },
@@ -245,6 +279,24 @@ export function crearStoreLocal() {
       if (!v && a.sinCodigo) { v = { id: uuid(), asesoradoId: a.id, codigo: 'libre', creado: ahora(), expira: new Date(Date.now() + 24 * 36e5).toISOString(), abierto: ahora(), usado: null, intentos: 0 }; d.permisos = [...(d.permisos || []), v]; }
       if (!v) return false; v.progreso = p; v.progresoAt = ahora(); return true; }); },
     async atletaAjustes(token) { const d = leer(); const a = d.asesorados.find((x) => x.token === token); if (!a) return null; return abiertoDe(d, a.id)?.ajustes || null; },
+    // modo local (un solo teléfono): sin plan por defecto. d.cuenta / d.cuentas / d.pagos / d.plataforma imitan la nube para pruebas.
+    async cuenta() { return cuentaLocal(leer()); },
+    async guardarPerfil(nombre, pais, whatsapp) { mut((d) => { d.cuenta = { ...(d.cuenta || {}), nombre: String(nombre || '').trim().slice(0, 80), pais: String(pais || '').trim().slice(0, 40), whatsapp: String(whatsapp || '').replace(/[^0-9+]/g, '').slice(0, 20) }; }); return cuentaLocal(leer()); },
+    admin: {
+      async cuentas() { const d = leer(); if (!cuentaLocal(d).admin) throw new Error('Solo el administrador de la plataforma puede hacer esto.');
+        const yo = { id: 'local', email: 'este teléfono', ...cuentaLocal(d), creado: d.cuenta?.creado || null };
+        return [yo, ...(d.cuentas || [])].map((c) => ({ ...c, vigente: vigenteLocal(c, d), ultimo_pago: (d.pagos || []).filter((p) => p.coach_id === c.id).map((p) => p.creado).sort().pop() || null })); },
+      async actualizar(id, cambios) { return mut((d) => { const c = id === 'local' ? (d.cuenta = d.cuenta || {}) : (d.cuentas || []).find((x) => x.id === id); if (!c) throw new Error('No encontré esa cuenta');
+        for (const k of ['plan', 'notas', 'nombre']) if (k in cambios) c[k] = cambios[k];
+        if ('limite' in cambios) c.limite = cambios.limite === '' || cambios.limite == null ? null : Number(cambios.limite);
+        if ('vence' in cambios) c.vence = cambios.vence || null; return { ...c }; }); },
+      async pago(id, p) { return mut((d) => { const c = id === 'local' ? (d.cuenta = d.cuenta || {}) : (d.cuentas || []).find((x) => x.id === id); if (!c) throw new Error('No encontré esa cuenta');
+        const r = { id: uuid(), coach_id: id, monto: Number(p.monto) || 0, moneda: p.moneda || 'USD', metodo: p.metodo || '', referencia: p.referencia || '', plan: p.plan || '', hasta: p.hasta || null, nota: p.nota || '', creado: ahora() };
+        d.pagos = [...(d.pagos || []), r]; if (r.hasta) c.vence = r.hasta; if (['inicial', 'pro', 'elite', 'fundador', 'interno'].includes(r.plan)) c.plan = r.plan;
+        if ('limite' in p) c.limite = p.limite === '' || p.limite == null ? null : Number(p.limite); return r; }); },
+      async pagos(id) { return (leer().pagos || []).filter((p) => p.coach_id === id).sort((a, b) => (a.creado < b.creado ? 1 : -1)); },
+      async config(datos = null) { return mut((d) => { d.plataforma = { ...CONFIG_PLATAFORMA, ...(d.plataforma || {}), ...(datos || {}) }; return { ...d.plataforma }; }); },
+    },
     async ajustarVivo(permisoId, ajustes) { return mut((d) => { const v = (d.permisos || []).find((x) => x.id === permisoId); if (!v) throw new Error('Ese entreno ya terminó'); v.ajustes = ajustes; v.ajustesAt = ahora(); return true; }); },
     async entrenandoAhora() { const desde = Date.now() - 16 * 36e5; return (leer().permisos || []).filter((x) => x.abierto && Date.parse(x.abierto) > desde).sort((a, b) => (a.abierto < b.abierto ? 1 : -1)).map((x) => ({ ...x })); },
     async codigoActual(asesoradoId) { return (leer().permisos || []).filter((x) => x.asesoradoId === asesoradoId).sort((x, y) => (x.creado < y.creado ? 1 : -1))[0] || null; },

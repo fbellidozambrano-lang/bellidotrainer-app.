@@ -4,6 +4,7 @@ import { haceCuanto, saludo, sesionesSemana, diasEntre, hoy, primerNombre, fCort
 import { NIVELES, OBJETIVOS } from '../data/constants.js';
 import marca from '../assets/marca.png';
 import { analizarTodos } from '../lib/periodizacion.js';
+import { BannerPlan, HojaPlan } from './Plan.jsx';
 
 export function FichaAsesorado({ inicial, onGuardar, onCerrar }) {
   const [f, setF] = useState(() => ({ nombre: '', objetivo: '', nivel: '', notas: '', ...inicial, datos: { ...(inicial?.datos || {}) } }));
@@ -11,7 +12,7 @@ export function FichaAsesorado({ inicial, onGuardar, onCerrar }) {
   const d = (k, v) => setF((x) => ({ ...x, datos: { ...x.datos, [k]: v } }));
   return (
     <Hoja titulo={inicial?.id ? 'Editar asesorado' : 'Nuevo asesorado'} onCerrar={onCerrar}
-      acciones={<><button className="btn" onClick={onCerrar}>Cancelar</button><button className="btn oro" disabled={!f.nombre.trim() || ocupado} onClick={async () => { setOcupado(true); try { await onGuardar({ ...f, nombre: f.nombre.trim() }); } finally { setOcupado(false); } }}>{inicial?.id ? 'Guardar' : 'Crear'}</button></>}>
+      acciones={<><button className="btn" onClick={onCerrar}>Cancelar</button><button className="btn oro" disabled={!f.nombre.trim() || ocupado} onClick={async () => { setOcupado(true); try { await onGuardar({ ...f, nombre: f.nombre.trim() }); } catch { /* el aviso ya salió */ } finally { setOcupado(false); } }}>{inicial?.id ? 'Guardar' : 'Crear'}</button></>}>
       <Campo l="Nombre y apellido"><input className="in" autoFocus value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></Campo>
       <Campo l="Objetivo"><div className="chips">{OBJETIVOS.map((o) => <button type="button" key={o} className={`chip ${f.objetivo === o ? 'on' : ''}`} onClick={() => setF({ ...f, objetivo: f.objetivo === o ? '' : o })}>{o}</button>)}</div></Campo>
       <Campo l="Nivel"><div className="seg">{NIVELES.map((o) => <button type="button" key={o} className={f.nivel === o ? 'on' : ''} onClick={() => setF({ ...f, nivel: o })}>{o}</button>)}</div></Campo>
@@ -51,8 +52,9 @@ export function Cobro({ a, acc, conFecha }) {
   );
 }
 
-export default function Inicio({ datos, acc, store, usuario, entrenando = [], recargarVivo }) {
-  React.useEffect(() => { recargarVivo?.(); }, []); // eslint-disable-line
+export default function Inicio({ datos, acc, store, usuario, entrenando = [], recargarVivo, cuenta, onCuenta, recargarCuenta }) {
+  React.useEffect(() => { recargarVivo?.(); recargarCuenta?.(); }, []); // eslint-disable-line
+  const [verPlan, setVerPlan] = useState(false);
   const avisar = useAviso();
   const [q, setQ] = useState(''); const [nuevo, setNuevo] = useState(false);
   const activos = datos.asesorados.filter((a) => !a.archivado);
@@ -74,6 +76,8 @@ export default function Inicio({ datos, acc, store, usuario, entrenando = [], re
         <p className="etq">{saludo()}, {nombreCoach}</p>
         <h1 className="gigante" style={{ marginTop: 6 }}>Tu equipo</h1>
       </section>
+      <BannerPlan cuenta={cuenta} activos={activos.length} onAbrir={() => setVerPlan(true)} />
+      {verPlan && cuenta && <HojaPlan cuenta={cuenta} activos={activos.length} usuario={usuario} store={store} onCuenta={onCuenta} onCerrar={() => setVerPlan(false)} />}
       <div className="resumen uno">
         <div><b className="num">{activos.length}</b><span>{activos.length === 1 ? 'asesorado' : 'asesorados'}</span></div>
       </div>
