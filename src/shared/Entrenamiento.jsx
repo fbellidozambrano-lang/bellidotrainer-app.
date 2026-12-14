@@ -18,6 +18,7 @@ import { ajusteSugerido, aproximarPeso, pasoEquipo, PASOS_EQUIPO, PASO_MAX, nuev
 import { esquemaDe, armarFilas, recalcular, cambiarEsquema, filasMasSerie, filasMenosSerie, etiquetaFila, previaFila, analizarFila, analizarEjercicio, textoEsquema, esAprox, ROLES, nombreEsquema, esquemaInfo, filaPositiva, ejercicioPositivo } from '../lib/esquemas.js';
 import ConfigEsquema from './Esquema.jsx';
 import { aplicarAjustes, firmaEj, fusionarFilas, cambioDeEjercicio } from '../lib/vivo.js';
+import { estadoBorrador, seriesBorrador } from '../lib/borrador.js';
 
 // ---------- conversor kg ⇄ lb ----------
 const LB = 2.20462;
@@ -173,7 +174,33 @@ function TipoSerie({ tec, fila, n, onPoner, onCerrar }) {
   );
 }
 
-export default function Entrenamiento({ programa, dia: dia0, historial, quien, claveBorrador, onGuardar, onSalir, onProgreso, modo = 'atleta', sinCodigo = false, sexo = '', esquemaBase = null, ajustes = null }) {
+export default function Entrenamiento(props) {
+  const { claveBorrador, dia, onSalir } = props;
+  const [decision, setDecision] = useState(() => {
+    const g = leer(claveBorrador); const e = estadoBorrador(g);
+    if (e === 'descartar') { escribir(claveBorrador, null); return 'nuevo'; }
+    return e === 'preguntar' ? { g } : 'listo';
+  });
+  if (decision && decision.g) {
+    const { g } = decision; const n = seriesBorrador(g);
+    return (
+      <div className="pantalla">
+        <Barra volver={onSalir ? { fn: onSalir, texto: 'Volver' } : null} titulo={dia?.nombre || 'Entreno'} />
+        <div className="tarj borrador-viejo">
+          <span className="tele">Entreno sin enviar</span>
+          <h2>Quedó abierto desde el {fCorta(g.fecha)}</h2>
+          <p className="ayuda">Tiene {n === 1 ? '1 serie anotada que no se envió' : `${n} series anotadas que no se enviaron`} a tu coach.</p>
+          <button className="btn oro full" onClick={() => setDecision({ seguir: g })}>Seguir ese entreno y enviarlo</button>
+          <button className="btn full" style={{ marginTop: 8 }} onClick={() => { escribir(claveBorrador, null); setDecision('nuevo'); }}>Empezar uno nuevo hoy</button>
+          <p className="ayuda" style={{ marginTop: 10 }}>Si lo sigues, se envía con la fecha del {fCorta(g.fecha)}. Si empiezas uno nuevo, lo anotado ese día se borra.</p>
+        </div>
+      </div>
+    );
+  }
+  return <EntrenamientoDia key={String(decision === 'nuevo')} {...props} hastaT={decision && decision.seguir ? decision.seguir.t || null : null} />;
+}
+
+function EntrenamientoDia({ programa, dia: dia0, historial, quien, claveBorrador, onGuardar, onSalir, onProgreso, modo = 'atleta', sinCodigo = false, sexo = '', esquemaBase = null, ajustes = null, hastaT = null }) {
   const avisar = useAviso();
   const guardado = useMemo(() => leer(claveBorrador), [claveBorrador]);
   // el día con los ajustes que el coach hizo en vivo (cambiar ejercicio, series, carga sugerida…)
@@ -310,7 +337,7 @@ export default function Entrenamiento({ programa, dia: dia0, historial, quien, c
           const o = { ejercicio: ej.ejercicio, grupo: ej.grupo, serie: num[k], peso: p, reps: T ? 0 : r, rpe: nSeg(s.rpe) || ej.rpe || 8 }; if (T) o.seg = g; if (s.lado) o.lado = s.lado; if (s.rol) o.rol = s.rol; if (s.tecnica) o.tecnica = s.tecnica; if (!T && s.subs?.length) { const sb = subsParaGuardar(p, s.subs); if (sb.length) o.subs = sb; } series.push(o); } });
       if (aprox.length && series.length > desde) series[desde].aprox = aprox; });
     const nt = {}; Object.entries(notas).forEach(([k, v]) => { if (String(v).trim()) nt[k] = String(v).trim(); });
-    return { id: uuid(), programaId: programa?.id || null, programaNombre: programa?.nombre || '', dia: dia.nombre, fecha, minutos: Math.max(1, Math.round((Date.now() - inicio) / 60000)), series, notas: nt };
+    return { id: uuid(), programaId: programa?.id || null, programaNombre: programa?.nombre || '', dia: dia.nombre, fecha, minutos: Math.max(1, Math.min(600, Math.round(((hastaT && hastaT > inicio ? hastaT : Date.now()) - inicio) / 60000))), series, notas: nt };
   }
 
   async function terminar() {

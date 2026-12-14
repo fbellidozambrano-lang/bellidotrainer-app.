@@ -1303,3 +1303,9 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opa
 .aviso.error>svg{color:var(--bad)}
 .vivo-fallo{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;padding:9px 11px;border-radius:12px;font-size:12.5px;line-height:1.4;color:var(--chalk);background:rgba(239,68,68,.09);border:1px solid rgba(239,68,68,.35)}
 .vivo-fallo svg{color:var(--bad);flex:none;margin-top:1px}
+
+/* v9.32 · entreno viejo sin enviar */
+.borrador-viejo{margin-top:16px;display:grid;gap:6px}
+.borrador-viejo .tele{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.45)}
+.borrador-viejo h2{font-size:22px;margin:2px 0 0}
+.borrador-viejo .ayuda{margin:0 0 8px}
