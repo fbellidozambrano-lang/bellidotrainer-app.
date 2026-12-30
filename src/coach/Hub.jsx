@@ -8,6 +8,7 @@ import { enlaceAtleta } from './CoachApp.jsx';
 import SeccionComposicion from './Controles.jsx';
 import { RutinaCasa } from './Casa.jsx';
 import { analizar } from '../lib/periodizacion.js';
+import { anioWrapped } from '../lib/wrapped.js';
 
 const hora = (t) => new Date(t).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit' });
 const H4 = 4 * 36e5;
@@ -111,6 +112,9 @@ export default function Hub({ a, programas, sesiones, acc, store, controles = []
 
       {ps.some((p) => nDias(p)) && <button className="item casa-coach" onClick={() => setVerCasa(true)}><span className="codigo-ico"><Ico n="casa" s={22} /></span>
         <div className="item-t"><strong>Rutina en casa</strong><span>Para cada día de sus programas · la ve en “Ejercicios de casa” · puedes cambiarla</span></div><Ico n="chev" className="chev" s={18} /></button>}
+
+      {(() => { const y = anioWrapped(); const n = ses.filter((s) => String(s.fecha).startsWith(`${y}-`)).length; return n > 0 && <button className="item casa-coach" onClick={() => ir('a', a.id, 'anio')}><span className="codigo-ico"><Ico n="fuego" s={22} /></span>
+        <div className="item-t"><strong>Su {y}</strong><span>{Number(a.datos?.wrapped) === y ? 'Lo ve en su app · ' : ''}Lo más destacado del año, estilo historias · {n} {n === 1 ? 'entreno' : 'entrenos'}</span></div><Ico n="chev" className="chev" s={18} /></button>; })()}
 
       <button className="item casa-coach" onClick={() => ir('a', a.id, 'alimentacion')}><span className="codigo-ico"><Ico n="comida" s={22} /></span>
         <div className="item-t"><strong>Alimentación</strong><span>Objetivos, plan, recetas y lo que registra cada día</span></div><Ico n="chev" className="chev" s={18} /></button>

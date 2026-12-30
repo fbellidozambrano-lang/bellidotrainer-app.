@@ -7,6 +7,8 @@ import { programaCasa, PESOS_CASEROS } from '../data/casa.js';
 import { colorGrupo, quitarSugeridos } from '../lib/util.js';
 import Entrenamiento from '../shared/Entrenamiento.jsx';
 import { HeroDia, Sparkline, AnilloHoy, RachaCasa } from './Bento.jsx';
+import Wrapped from '../shared/Wrapped.jsx';
+import { calcularWrapped } from '../lib/wrapped.js';
 const Alimentacion = React.lazy(() => import('./Alimentacion.jsx'));
 import { aFecha, fechaLocal, haceCuanto, hoy, lunesDe, primerNombre, saludo, semanasSeguidas, nDias, diasParaVencer, fLarga } from '../lib/util.js';
 import logo from '../assets/logo.png';
@@ -234,6 +236,9 @@ export default function AtletaApp({ store, token, vista }) {
     <section style={{ padding: '4px 0 18px' }}><h1 className="gigante">Rutinas</h1><p className="sub">Elige el programa según los días que puedes entrenar esta semana.</p></section>
     {ps.length ? ps.map((p) => <TarjetaPrograma key={p.id} p={p} sesiones={ses} onClick={() => ir('p', p.id)} />) : <div className="vacio"><b>Tu coach está armando tus rutinas</b>Vuelve a abrir tu enlace en un rato.</div>}{pie}</div>;
   if (r0 === 'alimentacion') return <React.Suspense fallback={<div className="cargando"><img src={logo} alt="" /></div>}><Alimentacion store={store} token={token} vista={vista} /></React.Suspense>;
+  const anioW = Number(d.asesorado.wrapped) || null;
+  const tuAnio = anioW ? calcularWrapped(ses, anioW) : null;
+  if (r0 === 'anio') { if (!tuAnio) { setTimeout(() => ir(), 0); return null; } return <Wrapped w={tuAnio} nombre={d.asesorado.nombre} onCerrar={() => ir()} />; }
   if (r0 === 'metricas') return <div className="pantalla"><Barra volver={{ fn: () => ir(), texto: 'Inicio' }} titulo="Mis métricas" /><Metricas sesiones={ses} programas={ps} />{pie}</div>;
 
   // inicio
@@ -248,6 +253,7 @@ export default function AtletaApp({ store, token, vista }) {
       <div className="dias-sem" aria-label="Tu semana">{sem.map((s, i) => <div key={i}><i className={`${s.on ? 'on' : ''} ${s.hoy ? 'hoy' : ''}`} /><span>{s.x}</span></div>)}</div>
       {cola.length > 0 && <div className={`aviso ${motivoCola ? 'error' : ''}`}><Ico n="nube" s={20} /><span>{cola.length === 1 ? 'Tienes 1 entreno' : `Tienes ${cola.length} entrenos`} que todavía no le llegan a tu coach{motivoCola ? ` (${motivoCola})` : ' (sin señal)'}. <b>Se envían solos</b> en cuanto se pueda.
         <button className="btn chico" style={{ display: 'flex', marginTop: 8 }} onClick={vaciarCola}><Ico n="subir" s={15} />Reintentar ahora</button></span></div>}
+      {tuAnio && <button className="wr-abrir" onClick={() => ir('anio')}><div><small>Ya está listo</small><b>Tu {tuAnio.anio}</b><span>{tuAnio.entrenos} entrenos, tus récords y tu perfil del año</span></div><span className="wr-anio">{String(tuAnio.anio).slice(2)}</span><Ico n="play" s={22} /></button>}
       <HeroDia ps={ps} ses={ses} libre={libre} />
       <div className="mosaico bento">
         <button className="losa" onClick={() => ir('rutinas')}><span className="losa-ico"><Ico n={libre ? 'pesa' : 'candado'} /></span><div><h3>Rutinas</h3><p>{!ps.length ? 'En preparación' : libre ? `Programas de ${frecuencias(ps)}` : 'Ingresa tu código para entrenar'}</p></div></button>

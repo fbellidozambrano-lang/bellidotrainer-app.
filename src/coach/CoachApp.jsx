@@ -12,6 +12,7 @@ import Preparar from './Preparar.jsx';
 import EnVivo, { activos } from './EnVivo.jsx';
 import Biblioteca from './Biblioteca.jsx';
 import Periodizacion from './Periodizacion.jsx';
+import TuAnio from './TuAnio.jsx';
 // alimentación: se carga recién cuando se abre (trae el motor nutricional)
 const AlimentacionCoach = React.lazy(() => import('./Alimentacion.jsx'));
 const BaseAlimentos = React.lazy(() => import('./BaseAlimentos.jsx'));
@@ -119,6 +120,7 @@ export default function CoachApp({ store }) {
     if (r2 === 'preparar') return <Preparar a={a} programas={ps} sesiones={ss} acc={acc} store={store} />;
     if (r2 === 'alimentacion') return <React.Suspense fallback={<Cargando reintentar={() => location.reload()} />}><AlimentacionCoach a={a} store={store} /></React.Suspense>;
     if (r2 === 'rutinas') return <Rutinas a={a} programas={ps} sesiones={ss} datos={datos} acc={acc} />;
+    if (r2 === 'anio') return <TuAnio a={a} sesiones={ss} acc={acc} />;
     if (r2 === 'p') { const p = ps.find((x) => x.id === r3); if (!p) { setTimeout(() => ir('a', a.id, 'rutinas'), 0); return null; } return <Editor key={p.id} a={a} p={p} datos={datos} acc={acc} store={store} />; }
     if (r2 === 'metricas') return <div className="pantalla"><Barra volver={{ fn: () => ir('a', a.id), texto: a.nombre.split(' ')[0] }} titulo="Métricas" /><Metricas sesiones={ss} programas={ps.filter((p) => p.visible !== false)} nombre={a.nombre.split(' ')[0]} onBorrarSesion={acc.borrarSesion} onGuardarSesion={async (x) => { await acc.guardarSesion(x); avisar('Sesión actualizada'); }} /></div>;
     if (r2 === 'entrenar') {
