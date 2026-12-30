@@ -20,7 +20,7 @@ function rachaMaxima(lunes) {
 
 export function perfilDe(w) {
   const c = w.constancia; const reps = w.repsPromedio;
-  if (c != null && c >= 0.85) return { id: 'constancia', titulo: 'Constancia de acero', motivo: `Entrenaste ${Math.round(c * 10)} de cada 10 semanas desde que arrancaste.` };
+  if (c != null && c >= 0.85) return { id: 'constancia', titulo: 'Constancia de acero', motivo: c >= 0.995 ? `No fallaste ni una semana desde que arrancaste: ${w.semanasActivas} de ${w.semanasActivas}.` : `Entrenaste ${Math.round(c * 10)} de cada 10 semanas desde que arrancaste.` };
   if (w.records >= 15) return { id: 'records', titulo: 'Modo récord', motivo: `Rompiste ${w.records} récords personales este año.` };
   if (reps && reps <= 7) return { id: 'fuerza', titulo: 'Fuerza pura', motivo: `Tu promedio fue de ${reps.toLocaleString('es-VE', { maximumFractionDigits: 1 })} repeticiones por serie: pesado y con intención.` };
   if (reps && reps >= 12) return { id: 'volumen', titulo: 'Volumen sin miedo', motivo: `Tu promedio fue de ${reps.toLocaleString('es-VE', { maximumFractionDigits: 1 })} repeticiones por serie.` };
