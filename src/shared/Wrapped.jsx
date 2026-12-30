@@ -19,7 +19,8 @@ function laminas(w, nom) {
   L.push({ id: 'intro', tono: 't1', c: <>
     <p className="wr-tele">Tu {w.anio} en BELLIDO TRAINER</p>
     <h1 className="wr-gigante">{nom},<br />este fue<br />tu año</h1>
-    <p className="wr-txt">Desde tu primer entreno del {fechaBonita(w.primero)} hasta hoy. Todo lo que hiciste, en números.</p></> });
+    <p className="wr-txt">Este es el recuento de todo lo que registraste en la app, desde tu primer entreno anotado el <b>{fechaBonita(w.primero)}</b>.</p>
+    {w.primero > `${w.anio}-01-15` && <p className="wr-nota">Si entrenaste antes de empezar a usar la app, eso no está aquí, pero también cuenta: este es solo el tramo que quedó registrado.</p>}</> });
   L.push({ id: 'entrenos', tono: 't2', c: <>
     <p className="wr-tele">Te presentaste</p>
     <div className="wr-num"><Contador valor={w.entrenos} formato={(x) => N(x)} ms={1400} /></div>
@@ -87,13 +88,14 @@ async function imagenResumen(w, nom) {
   const img = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = logo; });
   if (img) { const h = 150, wd = (img.width / img.height) * h; g.drawImage(img, 90, 110, wd, h); }
   g.fillStyle = 'rgba(255,255,255,.55)'; g.font = `600 34px ${body}`; g.fillText(`MI ${w.anio}`.split('').join(String.fromCharCode(8202)), 90, 360);
-  g.fillStyle = '#fff'; g.font = `800 130px ${cond}`; g.fillText(nom.toUpperCase().slice(0, 14), 86, 480);
+  g.fillStyle = '#fff'; { let fz = 130; do { g.font = `800 ${fz}px ${cond}`; fz -= 4; } while (g.measureText(nom.toUpperCase()).width > W - 180 && fz > 60); } g.fillText(nom.toUpperCase(), 86, 480);
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.font = `500 30px ${body}`; g.fillText(`Registrado en la app desde el ${fechaBonita(w.primero)}`, 90, 545);
   const datos = [[N(w.entrenos), 'entrenos'], [w.kg ? kgTexto(w.kg).split(' ')[0] : '—', w.kg >= 10000 ? 'toneladas' : 'kg movidos'], [N(w.rachaMax), 'semanas seguidas'], [N(w.records), 'récords personales']];
   datos.forEach(([v, t], i) => { const x = 90 + (i % 2) * 470, y = 640 + Math.floor(i / 2) * 270;
     g.fillStyle = 'rgba(255,255,255,.06)'; redondo(g, x, y, 430, 230, 36); g.fill(); g.strokeStyle = 'rgba(255,255,255,.1)'; g.lineWidth = 2; g.stroke();
     g.fillStyle = i === 3 ? '#F5C518' : '#fff'; g.font = `500 96px ${mono}`; g.fillText(v, x + 36, y + 130); g.fillStyle = 'rgba(255,255,255,.6)'; g.font = `500 34px ${body}`; g.fillText(t, x + 36, y + 190); });
   let y = 1240;
-  const fila = (tit, val, color = '#fff') => { if (!val) return; g.fillStyle = 'rgba(255,255,255,.5)'; g.font = `600 30px ${body}`; g.fillText(tit.toUpperCase(), 90, y); g.fillStyle = color; g.font = `800 64px ${cond}`; g.fillText(String(val).toUpperCase().slice(0, 26), 90, y + 72); y += 170; };
+  const fila = (tit, val, color = '#fff') => { if (!val) return; g.fillStyle = 'rgba(255,255,255,.5)'; g.font = `600 30px ${body}`; g.fillText(tit.toUpperCase(), 90, y); g.fillStyle = color; const tx = String(val).toUpperCase(); let fz = 64; do { g.font = `800 ${fz}px ${cond}`; fz -= 2; } while (g.measureText(tx).width > W - 180 && fz > 30); g.fillText(tx, 90, y + 72); y += 170; };
   fila('Ejercicio del año', w.ejercicioTop?.nombre);
   fila('Donde más crecí', w.progreso[0] ? `${w.progreso[0].nombre} +${w.progreso[0].pct}%` : '', '#10B981');
   fila('Mi perfil', w.perfil.titulo, '#F5C518');

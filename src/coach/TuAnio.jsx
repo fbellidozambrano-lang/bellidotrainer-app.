@@ -32,7 +32,7 @@ export default function TuAnio({ a, sesiones, acc }) {
         <h2 style={{ margin: '4px 0 6px' }}>{enAnio ? `${enAnio} ${enAnio === 1 ? 'entreno' : 'entrenos'} en ${anio}` : `Sin entrenos en ${anio}`}</h2>
         <p className="ayuda" style={{ margin: 0 }}>El resumen del año se arma con al menos {MINIMO_ENTRENOS} entrenos registrados en la app.</p>
       </div> : <>
-        <p className="ayuda" style={{ marginTop: 12 }}>Lo más destacado de su año, calculado con sus entrenos registrados. Así lo va a ver en su app, como historias.</p>
+        <p className="ayuda" style={{ marginTop: 12 }}>Recuento de lo registrado en la app desde su primer entreno anotado ({w.primero.split('-').reverse().slice(0, 2).join('/')}). Así lo va a ver en su app, como historias.</p>
         <div className="kpis">
           <div className="kpi"><b className="num">{N(w.entrenos)}</b><span>entrenos</span></div>
           <div className="kpi"><b className="num">{w.kg >= 10000 ? N(w.kg / 1000, 1) : N(w.kg)}</b><span>{w.kg >= 10000 ? 'toneladas' : 'kg movidos'}</span></div>

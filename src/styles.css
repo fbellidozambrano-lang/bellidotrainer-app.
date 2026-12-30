@@ -1405,3 +1405,4 @@ body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opa
 .tuanio-estado strong{font-size:16px}
 .tuanio-estado.on{border-color:rgba(16,185,129,.45);background:radial-gradient(120% 90% at 0% 0%,rgba(16,185,129,.12),transparent 60%),var(--s1)}
 .tuanio-estado .fila-btn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wr-nota{font-size:14px;line-height:1.45;color:rgba(255,255,255,.62);padding:10px 12px;border-left:2px solid var(--gold);background:rgba(255,255,255,.04);border-radius:0 10px 10px 0}
